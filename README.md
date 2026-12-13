@@ -1,0 +1,100 @@
+# Lumenfall Wardens
+
+A complete, original turn-based tactics game for the desktop browser. Six
+lighthouse wardens defend an archipelago against the Ashen Tide across a
+five-mission campaign — rout, seize, defend, escort, and a boss finale against
+Vesskar, the Drowned Bell. Static files, no build step, no network requests:
+every sprite is canvas vector art and every sound is synthesized with WebAudio.
+
+## Play
+
+```sh
+node serve.ts
+# then open http://localhost:8080
+```
+
+Any static file server pointed at `game/` works too. Node 22+ for `serve.ts`
+and `main.ts`; the game itself is plain ES modules.
+
+- `?seed=<n>` — deterministic battles: every combat roll and AI tie-break
+  comes from one seeded stream.
+- `?shot=cover|battle|boss|victory` — the staged states the screenshots in
+  `screenshots/` were captured from (see `shots.json`).
+
+## How it plays
+
+Units act **one at a time in initiative order** (fastest first) — the turn
+order bar at the top is the queue, gold ring means acting now. On a warden's
+activation: move over blue tiles (Dijkstra over terrain costs, cost printed on
+each tile), then strike a foe inside the red weapon band, fire the signature
+ability, or end the turn. Moves can be undone before acting.
+
+- **Damage forecast** — hover any foe in range to see damage, hit %, crit and
+  the counterattack before committing; killing blows are marked.
+- **Enemy intent** — a red `!` and a dashed tile show exactly who each foe
+  plans to hit on its next activation, computed with the same planner the AI
+  uses. Threat overlay (T) shades every tile any foe could strike.
+- **Terrain is rules, not wallpaper** — pinewood gives +2 DEF and cover
+  (−20% enemy hit), high ground +2 ATK, ruins +2 DEF, reef shallows are slow,
+  water and basalt block, bridges and roads are fast lanes.
+- **Six classes, six abilities** — Kael the Tideblade (Riptide Slash + shove),
+  Sera the Gullshot (Piercing Volley, range 2–3 bow), Bram the Bulwark (Aegis
+  Wall shields), Iona the Stormcaller (Tempest Bloom cross AoE), Pell the
+  Lanternmender (Radiant Mend), Nyx the Reefscout (Shadowstep teleport +
+  crit). Cooldowns tick on each unit's own activations; kills grant XP and
+  level-ups mid-battle.
+- **Five missions, five objectives** — rout the landing party, seize the
+  Beacon of Brine, defend the Lantern Ferry beacon for 7 rounds, escort
+  Mira's lantern cart to the harbour gate, then face Vesskar, whose bell marks
+  a telegraphed cross of doom every third round.
+- **Campaign** — grades (S/A/B/C), stars, score and unlocks persist in
+  `localStorage`; click any unlocked beacon on the campaign map to replay it.
+- **Feel** — path preview, move/attack animation, projectiles, particles,
+  damage numbers, weather per mission (dawn, day, rain, dusk, storm),
+  procedural sound effects, battle log, minimap and a full help overlay.
+
+## Controls
+
+| Input | Action |
+| --- | --- |
+| Mouse hover / click | Inspect, move, strike, target abilities |
+| Arrows / WASD | Move the cursor |
+| Enter / Space | Confirm on the cursor tile |
+| Tab | Cycle wardens |
+| F / Q / E | Attack mode / ability / end turn |
+| U | Undo the move |
+| T | Threat overlay |
+| H / M / Esc | Help / mute / cancel |
+
+## Layout
+
+```
+game/index.html        page shell (fixed 1280x720 canvas stage)
+game/src/config.js     board geometry, terrain rules, palette
+game/src/random.js     seeded RNG, ?seed= / ?shot= parsing
+game/src/world.js      warden classes, Ashen roster, five missions, campaign save
+game/src/engine.js     movement, ranges, forecast, counterattacks, AI, objectives
+game/src/render.js     board, unit figures, overlays, HUD, menu, victory, help
+game/src/input.js      mouse + keyboard
+game/src/audio.js      procedural WebAudio SFX
+game/src/shots.js      staged screenshot states
+game/src/main.js       battle director: activations, actions, enemy phase
+main.ts                hand-in: copies game/ + screenshots/, writes dossier.json
+serve.ts               local static server
+vendor/makefun-game.ts make.fun dossier library (kit copy, unchanged)
+screenshots/           4 renders of the game (1280x720)
+shots.json             how each screenshot was staged
+```
+
+## Hand-in
+
+```sh
+mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
+```
+
+writes `out/game/`, `out/screenshots/` and `out/dossier.json` under the
+scorer's caps (dossier text 160 KiB, at most 4 screenshots of 256 KiB).
+
+## License
+
+MIT — see `LICENSE`.

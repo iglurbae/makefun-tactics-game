@@ -1,0 +1,159 @@
+// Lumenfall Wardens — staged screenshot states (?shot=cover|battle|boss|victory).
+// Each shot arranges a real battle state through the same startMission path
+// the player uses, then poses units, overlays and the forecast so the render
+// shows the game's systems at a glance. Time is frozen by the main loop in
+// shot mode, so every capture is deterministic for a given seed.
+
+import { key } from './config.js';
+import { computeIntents, bellMark, crossTiles, forecast, initiativeQueue } from './engine.js';
+
+function place(state, id, x, y, hp) {
+  const unit = state.units.find((u) => u.id === id);
+  if (!unit) return null;
+  unit.x = x;
+  unit.y = y;
+  unit.px = x;
+  unit.py = y;
+  if (hp !== undefined) unit.hp = Math.min(hp, unit.maxHp);
+  return unit;
+}
+
+function poseQueue(state, activeId, actedIds) {
+  state.queue = initiativeQueue(state);
+  for (const u of state.units) u.acted = actedIds.includes(u.id);
+  state.activeId = activeId;
+  state.selectedId = activeId;
+  const active = state.units.find((u) => u.id === activeId);
+  if (active) state.cursor = { x: active.x, y: active.y };
+  state.busy = false;
+  state.banner = null;
+  state.timers = [];
+}
+
+export function stageShot(api, shot) {
+  const { state, startMission, refreshOverlays, updateForecast, log } = api;
+
+  if (shot === 'cover') {
+    state.screen = 'menu';
+    state.campaign = { unlocked: 2, grades: { gullwatch: 'S', brine: 'A' }, totalScore: 5140, victories: 2 };
+    state.time = 4.6;
+    return;
+  }
+
+  if (shot === 'battle') {
+    // Mission I mid-fight: Sera the Gullshot is acting, blue move tiles and
+    // the red weapon band are up, the forecast bubble prices her shot, and
+    // two Ashen intent marks warn who gets hit next.
+    startMission(0);
+    state.round = 2;
+    place(state, 'kael', 3, 3, 24);
+    place(state, 'sera', 4, 4, 21);
+    place(state, 'bram', 4, 5, 38);
+    place(state, 'iona', 3, 5, 22);
+    place(state, 'pell', 2, 4, 25);
+    place(state, 'nyx', 5, 6, 19);
+    const foes = state.units.filter((u) => u.side === 'enemy');
+    const byCls = (cls, n = 0) => foes.filter((u) => u.cls === cls)[n];
+    place(state, byCls('raider', 0).id, 6, 4, 17);
+    place(state, byCls('raider', 1).id, 8, 5, 24);
+    place(state, byCls('raider', 2).id, 9, 3, 20);
+    place(state, byCls('crossbow').id, 8, 2, 20);
+    place(state, byCls('skitter').id, 7, 6, 13);
+    place(state, byCls('hexer').id, 7, 5, 19);
+    const bram = state.units.find((u) => u.id === 'bram');
+    bram.shield = 8;
+    poseQueue(state, 'sera', ['nyx', byCls('skitter').id]);
+    state.mode = 'move';
+    refreshOverlays();
+    computeIntents(state);
+    const sera = state.units.find((u) => u.id === 'sera');
+    const raider = byCls('raider', 0);
+    state.cursor = { x: raider.x, y: raider.y };
+    state.selectedId = 'sera';
+    state.forecastInfo = { attacker: sera, defender: raider, defenderId: raider.id,
+      forecast: forecast(state, sera, raider, {}) };
+    state.log = [];
+    log('Kael strikes Ash Raider for 7.', '#d9f2e4');
+    log('Soot Skitter strikes Nyx for 5.', '#ff9a7a');
+    log('Bram raises the Aegis Wall — 3 shielded.', '#7cc0ff');
+    log('Sera to act: blue = move, red = bow range 2–3.', '#ffd97a');
+    state.time = 5.4;
+    return;
+  }
+
+  if (shot === 'boss') {
+    // Mission V, round 3: the bell has marked its cross, Iona is aiming a
+    // Tempest Bloom at Vesskar and his brutes, intent marks everywhere.
+    startMission(4);
+    state.round = 3;
+    place(state, 'kael', 6, 3, 27);
+    place(state, 'sera', 5, 5, 18);
+    place(state, 'bram', 7, 4, 34);
+    place(state, 'iona', 6, 4, 20);
+    place(state, 'pell', 6, 5, 23);
+    place(state, 'nyx', 7, 6, 21);
+    const boss = state.units.find((u) => u.boss);
+    place(state, boss.id, 9, 4, 41);
+    const foes = state.units.filter((u) => u.side === 'enemy' && !u.boss);
+    const byCls = (cls, n = 0) => foes.filter((u) => u.cls === cls)[n];
+    place(state, byCls('brute', 0).id, 8, 3, 31);
+    place(state, byCls('brute', 1).id, 8, 5, 36);
+    place(state, byCls('hexer', 0).id, 10, 2, 19);
+    place(state, byCls('hexer', 1).id, 10, 6, 15);
+    place(state, byCls('skitter', 0).id, 7, 1, 18);
+    place(state, byCls('skitter', 1).id, 7, 7, 11);
+    place(state, byCls('crossbow').id, 11, 4, 20);
+    const bram = state.units.find((u) => u.id === 'bram');
+    bram.shield = 6;
+    poseQueue(state, 'iona', ['nyx', 'sera', byCls('skitter', 0).id]);
+    state.bell = bellMark(state);
+    state.mode = 'ability';
+    refreshOverlays();
+    state.abilityPreview = crossTiles(boss.x, boss.y);
+    state.cursor = { x: boss.x, y: boss.y };
+    state.selectedId = 'iona';
+    const iona = state.units.find((u) => u.id === 'iona');
+    state.forecastInfo = { attacker: iona, defender: boss, defenderId: boss.id,
+      forecast: forecast(state, iona, boss, { atkBonus: 3, noCounter: true }) };
+    computeIntents(state);
+    state.log = [];
+    log('🔔 The bell marks a cross — move out before Vesskar acts!', '#cf9dff');
+    log('Nyx shadowsteps behind the Hull Brute. CRIT -14!', '#ffd97a');
+    log('Iona aims Tempest Bloom: violet = cast range, gold = blast.', '#ffd97a');
+    state.time = 8.1;
+    return;
+  }
+
+  if (shot === 'victory') {
+    // Mission II seized: grade medallion, stars, campaign stats, survivors.
+    startMission(1);
+    state.round = 6;
+    state.kills = 7;
+    state.damageDealt = 148;
+    const hp = { kael: 22, sera: 24, bram: 31, iona: 0, pell: 19, nyx: 17 };
+    for (const u of state.units) {
+      if (u.side === 'player') {
+        u.hp = hp[u.id];
+        u.alive = u.hp > 0;
+        if (u.id === 'nyx') u.level = 2;
+      } else {
+        u.alive = false;
+        u.hp = 0;
+      }
+    }
+    state.campaign = { unlocked: 2, grades: { gullwatch: 'S', brine: 'S' }, totalScore: 5140, victories: 2 };
+    state.result = { grade: 'S', stars: 3, score: 2840, survivors: 5,
+      reason: 'The beacon burns again. The Brine light sweeps the harbour clean.' };
+    state.screen = 'victory';
+    state.banner = null;
+    state.timers = [];
+    state.busy = false;
+    state.time = 4.6;
+    return;
+  }
+
+  // Unknown shot name: fall back to the cover so a capture is never blank.
+  stageShot(api, 'cover');
+  void key;
+  void updateForecast;
+}
