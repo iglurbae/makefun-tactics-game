@@ -8,7 +8,7 @@ import { makeRng, seedFromUrl, shotFromUrl } from './random.js';
 import { WARDENS, ASHEN, CART, BEACON, MISSIONS, loadCampaign, saveCampaign } from './world.js';
 import { terrainAt, tileChar, unitAt, living, movementRange, attackTilesFrom, threatTiles,
   forecast, resolveStrike, healUnit, initiativeQueue, planEnemy, computeIntents,
-  bellMark, crossTiles, checkObjective, gradeBattle } from './engine.js';
+  bellMark, crossTiles, checkObjective, gradeBattle, applyStatus, STATUS } from './engine.js';
 import { draw } from './render.js';
 import { attachInput } from './input.js';
 import { sfx, setMuted, isMuted } from './audio.js';
@@ -129,6 +129,7 @@ function makeUnit(def, side, x, y, id, scaleIndex = 0) {
     hp: def.hp + hpBonus,
     atk: def.atk + atkBonus,
     shield: 0,
+    status: {},
     acted: false,
     alive: true,
     level: 1,
@@ -152,6 +153,7 @@ function startMission(index) {
   state.help = false;
   state.round = 1;
   state.kills = 0;
+  state.momentum = 0;
   state.damageDealt = 0;
   state.objectiveBonus = 0;
   state.result = null;
@@ -214,6 +216,29 @@ function nextActivation() {
     return;
   }
   const unit = unitById(nextId);
+  // Status ailments tick on the victim's own activation: Scorched burns,
+  // Pinned halves this activation's movement. Both count down here.
+  unit.movPenalty = 0;
+  if (unit.status && unit.status.scorched > 0) {
+    unit.status.scorched -= 1;
+    const burn = Math.min(unit.hp, STATUS.scorched.tick);
+    unit.hp -= burn;
+    floater(unit.x, unit.y, `🔥 -${burn}`, '#ff9a3a', true);
+    log(`${unit.name} burns — Scorched deals ${burn}.`, '#ff9a3a');
+    if (unit.hp <= 0) {
+      unit.alive = false;
+      log(`${unit.name} is felled by the flames!`, '#ffd97a');
+      if (unit.side === 'enemy') state.kills += 1;
+      nextActivation();
+      return;
+    }
+  }
+  if (unit.status && unit.status.pinned > 0) {
+    unit.status.pinned -= 1;
+    unit.movPenalty = Math.ceil(unit.mov / 2);
+    floater(unit.x, unit.y, '📌 PINNED', '#ffd97a');
+    log(`${unit.name} is Pinned — movement halved this activation.`, '#ffd97a');
+  }
   state.activeId = unit.id;
   state.selectedId = unit.id;
   state.cursor = { x: unit.x, y: unit.y };
@@ -457,8 +482,15 @@ function applyStrikeResult(attacker, defender, result, label) {
   if (!result.hit) {
     floater(defender.x, defender.y, 'MISS', '#b8c9c4');
     log(`${attacker.name} ${label} ${defender.name} — missed (${result.forecast.hit}% to hit).`, '#b8c9c4');
+    if (attacker.side === 'player' && state.momentum > 0) {
+      state.momentum = 0;
+      log('Momentum chain broken by the miss.', '#b8c9c4');
+    }
     sfx.miss();
     return;
+  }
+  if (attacker.side === 'player') {
+    state.momentum = Math.min(5, (state.momentum || 0) + (result.killed ? 2 : 1));
   }
   const color = result.crit ? '#ffd97a' : defender.side === 'player' ? '#ff8a7a' : '#ffffff';
   floater(defender.x, defender.y, result.crit ? `CRIT -${result.damage}` : `-${result.damage}`, color, result.crit);
@@ -500,6 +532,29 @@ function doStrike(attacker, defender, opts, label, done) {
   after(0.34, () => {
     const result = resolveStrike(state, attacker, defender, state.rng, opts);
     applyStrikeResult(attacker, defender, result, label);
+    // Link Strike: the pinning ally follows up before any counterattack.
+    const link = result.hit && defender.alive && result.forecast.link;
+    if (link) {
+      const partner = unitById(link.id);
+      const absorbed = Math.min(defender.shield, link.damage);
+      defender.shield -= absorbed;
+      defender.hp = Math.max(0, defender.hp - (link.damage - absorbed));
+      floater(defender.x, defender.y, `⚡ LINK -${link.damage}`, '#ffd97a', true);
+      burst(defender.x, defender.y, '#ffd97a', 20, 170);
+      log(`⚡ ${link.name} link-strikes ${defender.name} for ${link.damage}!`, '#ffd97a');
+      if (attacker.side === 'player') state.damageDealt += link.damage;
+      if (defender.hp <= 0) {
+        defender.alive = false;
+        floater(defender.x, defender.y, 'FELLED!', '#ff5a3a', true);
+        log(`${defender.name} is felled by the link strike!`, '#ffd97a');
+        sfx.death();
+        if (attacker.side === 'player' && defender.side === 'enemy') {
+          state.kills += 1;
+          state.momentum = Math.min(5, (state.momentum || 0) + 1);
+          if (partner) gainExp(partner, 30);
+        }
+      }
+    }
     const canCounter = defender.alive && defender.atk > 0 && !opts.noCounter &&
       dist >= defender.rmin && dist <= defender.rmax;
     if (canCounter) {
@@ -507,7 +562,7 @@ function doStrike(attacker, defender, opts, label, done) {
         defender.face = attacker.x >= defender.x ? 1 : -1;
         if (dist > 1) projectile(defender, attacker, '#ff9a7a', 40);
         after(0.3, () => {
-          const counter = resolveStrike(state, defender, attacker, state.rng, { noCounter: true });
+          const counter = resolveStrike(state, defender, attacker, state.rng, { noCounter: true, noLink: true });
           applyStrikeResult(defender, attacker, counter, 'counters');
           after(0.4, done);
         });
@@ -579,7 +634,14 @@ function useAbilityOn(tile) {
     });
   } else if (ability.id === 'volley' && target) {
     unit.cd = ability.cd;
-    doStrike(unit, target, { atkBonus: 2, ignoreCover: true }, 'volleys into', () => finishActivation(unit));
+    doStrike(unit, target, { atkBonus: 2, ignoreCover: true }, 'volleys into', () => {
+      if (target.alive) {
+        applyStatus(target, 'pinned');
+        floater(target.x, target.y, '📌 PINNED', '#ffd97a');
+        log(`${target.name} is Pinned by the volley — movement halved.`, '#ffd97a');
+      }
+      finishActivation(unit);
+    });
   } else if (ability.id === 'tempest') {
     unit.cd = ability.cd;
     state.busy = true;
@@ -591,8 +653,13 @@ function useAbilityOn(tile) {
       const caught = living(state, 'enemy').filter((foe) => state.abilityPreview.has(key(foe.x, foe.y)));
       if (!caught.length) log('The lightning blooms on empty ground.', '#b8c9c4');
       for (const foe of caught) {
-        const result = resolveStrike(state, unit, foe, state.rng, { atkBonus: 3, noCounter: true });
+        const result = resolveStrike(state, unit, foe, state.rng, { atkBonus: 3, noCounter: true, noLink: true });
         applyStrikeResult(unit, foe, result, 'tempests');
+        if (result.hit && foe.alive) {
+          applyStatus(foe, 'scorched');
+          floater(foe.x, foe.y, '🔥 SCORCHED', '#ff9a3a');
+          log(`${foe.name} is Scorched — burns for 3 on its next activations.`, '#ff9a3a');
+        }
       }
       state.abilityPreview = null;
       after(0.5, () => finishActivation(unit));
@@ -718,7 +785,15 @@ function enemyMoveAndStrike(foe) {
     if (target && target.alive) {
       const d = manhattan(foe, target);
       if (d >= foe.rmin && d <= foe.rmax) {
-        doStrike(foe, target, {}, 'strikes', () => finishActivation(foe));
+        doStrike(foe, target, {}, 'strikes', () => {
+          // Hexer fire leaves the victim Scorched, same as Tempest Bloom.
+          if (foe.cls === 'hexer' && target.alive) {
+            applyStatus(target, 'scorched');
+            floater(target.x, target.y, '🔥 SCORCHED', '#ff9a3a');
+            log(`${target.name} is Scorched by hexfire!`, '#ff9a3a');
+          }
+          finishActivation(foe);
+        });
         return;
       }
     }

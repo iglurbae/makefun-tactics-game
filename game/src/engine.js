@@ -42,7 +42,7 @@ export function movementRange(state, unit) {
       const occupant = unitAt(state, nx, ny);
       if (occupant && occupant.side !== unit.side && occupant.id !== unit.id) continue;
       const cost = cur.cost + step;
-      if (cost > unit.mov) continue;
+      if (cost > unit.mov - (unit.movPenalty || 0)) continue;
       const k = key(nx, ny);
       if (best.has(k) && best.get(k).cost <= cost) continue;
       const node = { x: nx, y: ny, cost, path: [...cur.path, { x: nx, y: ny }] };
@@ -92,6 +92,33 @@ export function isFlanking(state, attacker, defender) {
     friendly(u) && manhattan(u, defender) === 1);
 }
 
+// Link Strike: the ally pinning a flanked defender follows the main blow
+// with a guaranteed half-strength hit of their own. Positioning two units
+// around one foe is now a combo, not just a bonus — and the Ashen link too.
+export function linkPartner(state, attacker, defender) {
+  const friendly = (u) => attacker.side === 'enemy' ? u.side === 'enemy' : u.side !== 'enemy';
+  const partners = state.units.filter((u) => u.alive && u.id !== attacker.id &&
+    u.id !== defender.id && friendly(u) && u.atk > 0 && manhattan(u, defender) === 1);
+  if (!partners.length) return null;
+  const partner = partners.slice().sort((a, b) => b.atk - a.atk)[0];
+  const defTile = terrainAt(state, defender.x, defender.y);
+  const damage = Math.max(1, Math.round(partner.atk * 0.5) - Math.floor(defender.def / 2) - defTile.def);
+  return { id: partner.id, name: partner.name.split(',')[0], damage };
+}
+
+// Status ailments: Scorched burns for 3 at the start of the victim's own
+// activation (2 turns, from Tempest Bloom and Hexer fire); Pinned halves
+// movement for one activation (from Piercing Volley). Ticked in main.js.
+export const STATUS = {
+  scorched: { label: '🔥 SCORCHED', turns: 2, tick: 3 },
+  pinned: { label: '📌 PINNED', turns: 1, tick: 0 },
+};
+
+export function applyStatus(unit, kind) {
+  if (!unit.status) unit.status = {};
+  unit.status[kind] = Math.max(unit.status[kind] || 0, STATUS[kind].turns);
+}
+
 // The forecast is the contract: the panel shows exactly these numbers, and
 // resolveStrike rolls against them. Terrain defence, cover, high ground,
 // flanking, shields and the scout's shadowstep crit all feed in here.
@@ -100,20 +127,27 @@ export function forecast(state, attacker, defender, opts = {}) {
   const defTile = terrainAt(state, defender.x, defender.y);
   const bonus = opts.atkBonus || 0;
   const flank = !opts.noFlank && isFlanking(state, attacker, defender);
-  const damage = Math.max(1, attacker.atk + bonus + atkTile.atk + (flank ? 2 : 0) - defender.def - defTile.def);
+  // Momentum: every warden hit builds the combo meter (state.momentum,
+  // 0–5); each full 3 pips adds +1 damage to warden strikes. A miss
+  // breaks the chain, so the meter rewards clean, linked play.
+  const momentumBonus = attacker.side === 'player' && !opts.noMomentum
+    ? Math.floor((state.momentum || 0) / 3) : 0;
+  const damage = Math.max(1, attacker.atk + bonus + atkTile.atk + (flank ? 2 : 0) +
+    momentumBonus - defender.def - defTile.def);
   const cover = opts.ignoreCover ? 0 : defTile.cover;
   const hit = clamp(88 - cover + (attacker.spd - defender.spd) + (flank ? 15 : 0), 35, 100);
   const crit = clamp(attacker.crit + (opts.critBonus || 0), 0, 80);
   const critDamage = Math.round(damage * 1.6);
-  const kills = damage >= defender.hp + defender.shield;
+  const link = flank && !opts.noLink ? linkPartner(state, attacker, defender) : null;
+  const kills = damage + (link ? link.damage : 0) >= defender.hp + defender.shield;
   let counter = null;
   const dist = manhattan(attacker, defender);
   if (!opts.noCounter && defender.alive && defender.atk > 0 &&
       dist >= defender.rmin && dist <= defender.rmax && !kills) {
     counter = forecast(state, defender, attacker, { noCounter: true });
   }
-  return { damage, hit, crit, critDamage, kills, counter, flank,
-    cover, defBonus: defTile.def, atkBonus: atkTile.atk };
+  return { damage, hit, crit, critDamage, kills, counter, flank, link,
+    momentumBonus, cover, defBonus: defTile.def, atkBonus: atkTile.atk };
 }
 
 // Apply one strike. Returns an event the caller turns into animation, log
@@ -168,7 +202,7 @@ export function planEnemy(state, foe) {
       const d = manhattan(node, target);
       if (d < foe.rmin || d > foe.rmax) continue;
       const f = forecast(state, ghost, target, { noCounter: true });
-      const expected = f.damage * f.hit / 100;
+      const expected = (f.damage + (f.link ? f.link.damage : 0)) * f.hit / 100;
       const counterRisk = f.counter ? 0 : 0; // counter handled below via forecast of target
       const tileDef = terrainAt(state, node.x, node.y).def;
       let score = expected * 10 + tileDef * 2 - node.cost * 0.3;

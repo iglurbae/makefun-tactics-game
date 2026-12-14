@@ -817,6 +817,20 @@ function drawBoardUnit(ctx, state, unit) {
     ctx.stroke();
     text(ctx, `⛨${unit.shield}`, cx - barW / 2 + 11, cy + 22.5, F.tinyBold, '#cfe9ff', 'center');
   }
+  // status ailment pill: Scorched burns, Pinned halves movement
+  const ailment = unit.status && unit.status.scorched > 0 ? '🔥 SCORCHED'
+    : unit.status && unit.status.pinned > 0 ? '📌 PINNED' : null;
+  if (ailment) {
+    ctx.font = F.tinyBold;
+    const aw = ctx.measureText(ailment).width + 14;
+    roundRect(ctx, cx - aw / 2, cy - 58, aw, 16, 8);
+    ctx.fillStyle = ailment.includes('SCORCHED') ? 'rgba(140,52,10,0.95)' : 'rgba(90,66,24,0.95)';
+    ctx.fill();
+    ctx.strokeStyle = '#ffb37a';
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+    text(ctx, ailment, cx, cy - 46.5, F.tinyBold, '#ffe2c4', 'center');
+  }
   // ability state pip for wardens: gold star = ready, CDn = cooling down
   if (unit.side === 'player' && unit.ability && !unit.acted) {
     const ready = unit.cd <= 0;
@@ -882,7 +896,7 @@ function drawBoardUnit(ctx, state, unit) {
   // forecast bubble over the targeted defender
   if (state.forecastInfo && state.forecastInfo.defenderId === unit.id) {
     const f = state.forecastInfo.forecast;
-    const label = `-${f.damage} HP · ${f.hit}%${f.flank ? ' · FLANK' : ''}${f.kills ? ' · KILL' : ''}`;
+    const label = `-${f.damage} HP · ${f.hit}%${f.flank ? ' · FLANK' : ''}${f.link ? ` · ⚡LINK -${f.link.damage}` : ''}${f.kills ? ' · KILL' : ''}`;
     ctx.font = '700 14px "Segoe UI", system-ui, sans-serif';
     const w = ctx.measureText(label).width + 22;
     const by = cy - 92;
@@ -928,6 +942,19 @@ function drawTopBar(state, ctx) {
   const wardens = state.units.filter((u) => u.alive && u.side === 'player').length;
   text(ctx, `Round ${state.round}`, 880, 24, F.bodyBold, P.text, 'center');
   text(ctx, `Wardens ${wardens}  ·  Ashen ${foes}  ·  Par ${state.mission.par}`, 880, 44, F.small, P.textDim, 'center');
+  // momentum combo meter: pips fill on warden hits, +1 dmg at 3+, miss resets
+  const momentum = state.momentum || 0;
+  text(ctx, '⚡ MOMENTUM', 700, 24, F.tinyBold, momentum >= 3 ? P.goldBright : P.textDim, 'center');
+  for (let i = 0; i < 5; i++) {
+    ctx.beginPath();
+    ctx.arc(668 + i * 16, 40, 6, 0, Math.PI * 2);
+    ctx.fillStyle = i < momentum ? P.goldBright : 'rgba(255,255,255,0.14)';
+    ctx.fill();
+    ctx.strokeStyle = i < momentum ? '#fff2cf' : P.panelEdge;
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+  }
+  if (momentum >= 3) text(ctx, '+1', 752, 44, F.tinyBold, P.goldBright, 'center');
   button(state, ctx, 1036, 10, 70, 34, 'help', 'Help H', { font: F.smallBold });
   button(state, ctx, 1114, 10, 70, 34, 'mute', state.muted ? 'Muted' : 'Sound M', { font: F.smallBold });
   button(state, ctx, 1192, 10, 72, 34, 'menu', 'Menu', { font: F.smallBold });
@@ -1150,12 +1177,14 @@ function drawForecast(state, ctx) {
     const { attacker, defender, forecast: f } = info;
     text(ctx, 'DAMAGE FORECAST', x + 14, y + 22, F.tinyBold, P.goldBright);
     const notes = [];
-    if (f.flank) notes.push('FLANK +2 dmg · +15% hit');
+    if (f.flank) notes.push('FLANK');
+    if (f.link) notes.push(`⚡LINK ${f.link.name} -${f.link.damage}`);
+    if (f.momentumBonus) notes.push(`momentum +${f.momentumBonus}`);
     if (f.cover) notes.push(`cover −${f.cover}%`);
     if (f.defBonus) notes.push(`terrain +${f.defBonus} DEF`);
     if (f.atkBonus) notes.push(`high ground +${f.atkBonus} ATK`);
     if (f.counter) notes.push(`counter ${f.counter.damage} @ ${f.counter.hit}%`);
-    else if (defender.atk > 0) notes.push('no counterattack');
+    else if (defender.atk > 0 && !f.link) notes.push('no counterattack');
     text(ctx, notes.join('  ·  '), x + PANEL_W - 14, y + 22, F.smallBold,
       f.flank ? '#ffd97a' : P.textDim, 'right');
     // versus portraits
@@ -1185,7 +1214,8 @@ function drawForecast(state, ctx) {
     const barX = x + 96;
     const barW = PANEL_W - 192;
     const before = clamp(defender.hp / defender.maxHp, 0, 1);
-    const after = clamp((defender.hp + defender.shield - f.damage) / defender.maxHp, 0, 1);
+    const totalDamage = f.damage + (f.link ? f.link.damage : 0);
+    const after = clamp((defender.hp + defender.shield - totalDamage) / defender.maxHp, 0, 1);
     roundRect(ctx, barX, y + 84, barW, 11, 5);
     ctx.fillStyle = 'rgba(6,18,26,0.9)';
     ctx.fill();
@@ -1199,7 +1229,7 @@ function drawForecast(state, ctx) {
       ctx.fillStyle = '#5ee6a0';
       ctx.fill();
     }
-    text(ctx, `${defender.hp}${defender.shield ? `+${defender.shield}` : ''} → ${Math.max(0, defender.hp + defender.shield - f.damage)} HP`,
+    text(ctx, `${defender.hp}${defender.shield ? `+${defender.shield}` : ''} → ${Math.max(0, defender.hp + defender.shield - totalDamage)} HP`,
       midX, y + 93, '700 10px "Segoe UI", sans-serif', '#ffffff', 'center');
   } else {
     const cursor = state.cursor;
@@ -1808,12 +1838,12 @@ function drawMenu(state, ctx) {
   ctx.fillRect(430, 190, 420, 2.4);
   text(ctx, 'Turn-based tactics on a lighthouse archipelago. Six wardens, five missions,',
     640, 222, F.body, P.text, 'center');
-  text(ctx, 'one drowned bell. Initiative order, terrain cover, abilities, enemy intent —',
+  text(ctx, 'one drowned bell. Initiative order, link strikes, momentum combos, status —',
     640, 244, F.body, P.text, 'center');
   text(ctx, 'every move previewed, every counter forecast before you commit.',
     640, 266, F.body, P.text, 'center');
   // feature pills
-  const pills = ['⚔ Initiative turns', '🌲 Terrain cover', '★ 6 abilities', '🎯 Damage forecast', '🔔 Boss telegraphs', '⇄ Flanking +2'];
+  const pills = ['⚔ Initiative turns', '🌲 Terrain cover', '★ 6 abilities', '🎯 Damage forecast', '⚡ Link strikes', '🔥 Status ailments'];
   let pillX = 640 - pills.reduce((sum, p) => sum + p.length * 7.6 + 34, 0) / 2;
   for (const pill of pills) {
     const w = pill.length * 7.6 + 26;
@@ -1983,7 +2013,8 @@ function drawHelp(state, ctx) {
     ['Move, then act', 'Blue tiles are reachable moves (number = terrain cost). Then strike a foe in red range, use the ★ ability, or end the turn. Undo (U) takes a move back.'],
     ['Forecast first', 'Hover any foe in range: damage, hit %, crit and the counterattack are shown before you commit. Kills are marked.'],
     ['Enemy intent', 'A red !-N pill and dashed arrow show who each foe plans to hit next, and for how much. Move the target, block the path, or kill the foe first.'],
-    ['Flanking', 'Pin a foe with a friendly unit beside it and your strike gains +2 damage and +15% hit — the forecast bubble calls it out. The Ashen flank you back.'],
+    ['Flanking + Link', 'Pin a foe with a friendly unit beside it: +2 damage, +15% hit, and the pinner link-strikes for half damage after your blow. The Ashen link you back.'],
+    ['Momentum + status', 'Warden hits fill the ⚡ meter; at 3+ pips strikes deal +1 damage, a miss breaks the chain. Tempest Scorches (burns 3/turn), Volley Pins (movement halved).'],
     ['The bell', 'Vesskar marks an orange cross every third round. Anyone still inside when he acts takes 12 damage.'],
   ];
   const right = [

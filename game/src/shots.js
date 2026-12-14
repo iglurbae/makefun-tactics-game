@@ -64,6 +64,11 @@ export function stageShot(api, shot) {
     place(state, byCls('hexer').id, 7, 5, 19);
     const bram = state.units.find((u) => u.id === 'bram');
     bram.shield = 8;
+    // v3 systems on show: momentum combo live, raider Scorched, hexer Pinned,
+    // and Bram's pin turns Sera's shot into a forecast Link Strike.
+    state.momentum = 4;
+    byCls('raider', 0).status = { scorched: 2 };
+    byCls('hexer').status = { pinned: 1 };
     const kael = state.units.find((u) => u.id === 'kael');
     kael.level = 2;
     kael.exp = 35;
@@ -85,10 +90,10 @@ export function stageShot(api, shot) {
     state.forecastInfo = { attacker: sera, defender: raider, defenderId: raider.id,
       forecast: forecast(state, sera, raider, {}) };
     state.log = [];
-    log('Kael strikes Ash Raider for 7. Level up!', '#d9f2e4');
-    log('Soot Skitter strikes Nyx for 5.', '#ff9a7a');
-    log('Bram pins the raider — Sera has a FLANK (+2 dmg, +15% hit).', '#7cc0ff');
-    log('Sera to act: blue = move, red = bow range 2–3.', '#ffd97a');
+    log('Kael strikes Ash Raider for 7. Level up! ⚡ Momentum x4.', '#d9f2e4');
+    log('Iona tempests the raider — 🔥 Scorched, burns 3 a turn.', '#ff9a3a');
+    log('Bram pins the raider — Sera FLANKS and Bram will ⚡ LINK.', '#7cc0ff');
+    log('Sera to act: forecast shows damage + link before committing.', '#ffd97a');
     state.time = 5.4;
     return;
   }
@@ -117,6 +122,8 @@ export function stageShot(api, shot) {
     place(state, byCls('crossbow').id, 11, 4, 20);
     const bram = state.units.find((u) => u.id === 'bram');
     bram.shield = 6;
+    state.momentum = 5;
+    boss.status = { scorched: 2 };
     state.kills = 2;
     const ionaUnit = state.units.find((u) => u.id === 'iona');
     ionaUnit.level = 2;

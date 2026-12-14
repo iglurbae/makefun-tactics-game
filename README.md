@@ -38,9 +38,16 @@ ability, or end the turn. Moves can be undone before acting.
 - **Damage forecast** — hover any foe in range to see damage, hit %, crit and
   the counterattack before committing; killing blows are marked, and the
   target's HP bar shows the chunk the strike would take.
-- **Flanking** — pin a foe with a friendly unit beside it and your strike
-  gains +2 damage and +15% hit, called out in the forecast bubble. The Ashen
-  flank you back, and their planner knows it.
+- **Flanking + Link Strike** — pin a foe with a friendly unit beside it and
+  your strike gains +2 damage and +15% hit, then the pinner follows up with a
+  guaranteed half-strength link strike before any counterattack. The forecast
+  prices the whole combo. The Ashen link you back, and their planner knows it.
+- **Momentum combo** — every warden hit fills the ⚡ meter (kills fill two);
+  at 3+ pips warden strikes deal +1 damage, and a miss breaks the chain.
+- **Status ailments** — Tempest Bloom and Hexer fire leave victims
+  🔥 Scorched (burns 3 at the start of their own activations); Piercing
+  Volley 📌 Pins (movement halved for one activation). Pills on the unit,
+  ticks in the log.
 - **Enemy intent** — a red `!-N` pill, a dashed arrow and a dashed tile show
   exactly who each foe plans to hit on its next activation and for how much,
   computed with the same planner the AI uses. Threat overlay (T) shades every
