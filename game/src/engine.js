@@ -119,6 +119,13 @@ export function applyStatus(unit, kind) {
   unit.status[kind] = Math.max(unit.status[kind] || 0, STATUS[kind].turns);
 }
 
+// Brace & Riposte: ending an activation without striking is a stance, not
+// a wasted turn. A braced unit gains +3 DEF and its counterattack deals
+// +2 damage until its own next activation. Both sides brace — wardens by
+// ending the turn, Ashen who advance without a target — and the forecast
+// prices the stance in, so baiting a riposte is a real decision.
+export const BRACE = { def: 3, riposte: 2 };
+
 // The forecast is the contract: the panel shows exactly these numbers, and
 // resolveStrike rolls against them. Terrain defence, cover, high ground,
 // flanking, shields and the scout's shadowstep crit all feed in here.
@@ -132,8 +139,9 @@ export function forecast(state, attacker, defender, opts = {}) {
   // breaks the chain, so the meter rewards clean, linked play.
   const momentumBonus = attacker.side === 'player' && !opts.noMomentum
     ? Math.floor((state.momentum || 0) / 3) : 0;
+  const braceDef = defender.braced ? BRACE.def : 0;
   const damage = Math.max(1, attacker.atk + bonus + atkTile.atk + (flank ? 2 : 0) +
-    momentumBonus - defender.def - defTile.def);
+    momentumBonus - defender.def - defTile.def - braceDef);
   const cover = opts.ignoreCover ? 0 : defTile.cover;
   const hit = clamp(88 - cover + (attacker.spd - defender.spd) + (flank ? 15 : 0), 35, 100);
   const crit = clamp(attacker.crit + (opts.critBonus || 0), 0, 80);
@@ -144,10 +152,13 @@ export function forecast(state, attacker, defender, opts = {}) {
   const dist = manhattan(attacker, defender);
   if (!opts.noCounter && defender.alive && defender.atk > 0 &&
       dist >= defender.rmin && dist <= defender.rmax && !kills) {
-    counter = forecast(state, defender, attacker, { noCounter: true });
+    // A braced defender ripostes: its counterattack carries +2 damage.
+    counter = forecast(state, defender, attacker,
+      { noCounter: true, atkBonus: defender.braced ? BRACE.riposte : 0 });
   }
   return { damage, hit, crit, critDamage, kills, counter, flank, link,
-    momentumBonus, cover, defBonus: defTile.def, atkBonus: atkTile.atk };
+    momentumBonus, cover, defBonus: defTile.def, atkBonus: atkTile.atk,
+    braceDef, riposte: counter && defender.braced ? BRACE.riposte : 0 };
 }
 
 // Apply one strike. Returns an event the caller turns into animation, log
@@ -201,11 +212,13 @@ export function planEnemy(state, foe) {
     for (const target of targets) {
       const d = manhattan(node, target);
       if (d < foe.rmin || d > foe.rmax) continue;
-      const f = forecast(state, ghost, target, { noCounter: true });
+      const f = forecast(state, ghost, target, {});
       const expected = (f.damage + (f.link ? f.link.damage : 0)) * f.hit / 100;
-      const counterRisk = f.counter ? 0 : 0; // counter handled below via forecast of target
+      // The planner reads the same forecast the player does: a braced
+      // target's riposte is priced in, so the Ashen prefer softer prey.
+      const counterRisk = f.counter ? f.counter.damage * f.counter.hit / 100 : 0;
       const tileDef = terrainAt(state, node.x, node.y).def;
-      let score = expected * 10 + tileDef * 2 - node.cost * 0.3;
+      let score = expected * 10 - counterRisk * 4 + tileDef * 2 - node.cost * 0.3;
       if (f.kills) score += 120;
       if (target.side === 'ally') score += 26; // objectives matter to the Ashen too
       if (target.hp <= f.damage) score += 30;
@@ -214,7 +227,6 @@ export function planEnemy(state, foe) {
         const adjacentThreat = targets.some((t) => t.side === 'player' && t.rmax === 1 && manhattan(node, t) === 1);
         if (adjacentThreat) score -= 14;
       }
-      void counterRisk;
       if (!best || score > best.score) {
         best = { score, moveTo: { x: node.x, y: node.y }, path: node.path, targetId: target.id, forecast: f };
       }

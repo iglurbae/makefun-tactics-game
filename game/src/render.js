@@ -831,6 +831,20 @@ function drawBoardUnit(ctx, state, unit) {
     ctx.stroke();
     text(ctx, ailment, cx, cy - 46.5, F.tinyBold, '#ffe2c4', 'center');
   }
+  // brace pill: +3 DEF and a +2 riposte until the unit's next activation
+  if (unit.braced) {
+    const label = '🛡 BRACED +3DEF';
+    ctx.font = F.tinyBold;
+    const bw2 = ctx.measureText(label).width + 14;
+    const by2 = ailment ? cy - 76 : cy - 58;
+    roundRect(ctx, cx - bw2 / 2, by2, bw2, 16, 8);
+    ctx.fillStyle = 'rgba(16,58,92,0.95)';
+    ctx.fill();
+    ctx.strokeStyle = '#7cc0ff';
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+    text(ctx, label, cx, by2 + 11.5, F.tinyBold, '#cfe9ff', 'center');
+  }
   // ability state pip for wardens: gold star = ready, CDn = cooling down
   if (unit.side === 'player' && unit.ability && !unit.acted) {
     const ready = unit.cd <= 0;
@@ -1152,16 +1166,16 @@ function drawActions(state, ctx) {
     { enabled: !!mine && active.cd <= 0, font: F.smallBold });
   button(state, ctx, x + 20 + bw * 2, y + 12, bw, 40, 'undo', '↩ Undo U',
     { enabled: !!mine && state.canUndo, font: F.smallBold });
-  button(state, ctx, x + 24 + bw * 3, y + 12, bw, 40, 'endTurn', 'End Turn E',
+  button(state, ctx, x + 24 + bw * 3, y + 12, bw, 40, 'endTurn', '🛡 Brace E',
     { enabled: !!mine, primary: true, font: F.smallBold });
   const hint = state.busy
     ? 'The Ashen Tide is moving… watch the red intent marks.'
     : !active ? ''
     : active.side === 'enemy' ? `${active.name} is acting.`
-    : state.mode === 'move' ? `${active.name}: blue tiles = move (cost shown). Click a foe in red range to strike, or move first.`
+    : state.mode === 'move' ? `${active.name}: blue tiles = move (cost shown). Strike a foe in red range, move first, or Brace (+3 DEF, riposte +2).`
     : state.mode === 'attack' ? 'Red tiles = weapon range. Hover a foe for the damage forecast, click to strike.'
     : state.mode === 'ability' ? `${active.ability.name}: violet tiles = valid targets. Esc cancels.`
-    : `${active.name} has moved. Attack, use the ability, undo, or end the turn.`;
+    : `${active.name} has moved. Attack, use the ability, undo, or Brace.`;
   wrapText(ctx, hint, x + 14, y + 72, PANEL_W - 176, 16, F.small, P.textDim, 2);
   // threat toggle chip
   button(state, ctx, x + PANEL_W - 150, y + 60, 138, 26, 'threat',
@@ -1179,11 +1193,12 @@ function drawForecast(state, ctx) {
     const notes = [];
     if (f.flank) notes.push('FLANK');
     if (f.link) notes.push(`⚡LINK ${f.link.name} -${f.link.damage}`);
-    if (f.momentumBonus) notes.push(`momentum +${f.momentumBonus}`);
+    if (f.momentumBonus) notes.push(`⚡+${f.momentumBonus}`);
     if (f.cover) notes.push(`cover −${f.cover}%`);
-    if (f.defBonus) notes.push(`terrain +${f.defBonus} DEF`);
-    if (f.atkBonus) notes.push(`high ground +${f.atkBonus} ATK`);
-    if (f.counter) notes.push(`counter ${f.counter.damage} @ ${f.counter.hit}%`);
+    if (f.braceDef) notes.push(`🛡braced +${f.braceDef}DEF`);
+    if (f.defBonus) notes.push(`terrain +${f.defBonus}DEF`);
+    if (f.atkBonus) notes.push(`high +${f.atkBonus}ATK`);
+    if (f.counter) notes.push(`${f.riposte ? 'riposte' : 'counter'} ${f.counter.damage}@${f.counter.hit}%`);
     else if (defender.atk > 0 && !f.link) notes.push('no counterattack');
     text(ctx, notes.join('  ·  '), x + PANEL_W - 14, y + 22, F.smallBold,
       f.flank ? '#ffd97a' : P.textDim, 'right');
@@ -1843,7 +1858,7 @@ function drawMenu(state, ctx) {
   text(ctx, 'every move previewed, every counter forecast before you commit.',
     640, 266, F.body, P.text, 'center');
   // feature pills
-  const pills = ['⚔ Initiative turns', '🌲 Terrain cover', '★ 6 abilities', '🎯 Damage forecast', '⚡ Link strikes', '🔥 Status ailments'];
+  const pills = ['⚔ Initiative turns', '🌲 Terrain cover', '★ 6 abilities', '🎯 Damage forecast', '⚡ Link strikes', '🛡 Brace & riposte'];
   let pillX = 640 - pills.reduce((sum, p) => sum + p.length * 7.6 + 34, 0) / 2;
   for (const pill of pills) {
     const w = pill.length * 7.6 + 26;
@@ -2018,6 +2033,7 @@ function drawHelp(state, ctx) {
     ['The bell', 'Vesskar marks an orange cross every third round. Anyone still inside when he acts takes 12 damage.'],
   ];
   const right = [
+    ['Brace & riposte', 'Ending a turn without striking Braces: +3 DEF and counterattacks deal +2 until that unit acts again. Ashen who advance without a target brace too — the forecast prices it in.'],
     ['Terrain matters', 'Pinewood: +2 DEF, cover −20% hit. High ground: +2 ATK. Ruins: +2 DEF. Reef: slow, +1 DEF. Water and rock block.'],
     ['Abilities combine', 'Shadowstep Nyx behind a brute, Aegis Bram\u2019s line, Tempest Bloom a cluster, Mend the cart. Cooldowns tick on that unit\u2019s turns.'],
     ['Objectives', 'Rout, seize the beacon, defend it, escort the cart, or fell the boss. Grades reward speed, survivors and damage.'],

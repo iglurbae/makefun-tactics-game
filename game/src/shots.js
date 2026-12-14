@@ -5,7 +5,7 @@
 // shot mode, so every capture is deterministic for a given seed.
 
 import { key } from './config.js';
-import { computeIntents, bellMark, crossTiles, forecast, initiativeQueue } from './engine.js';
+import { computeIntents, bellMark, crossTiles, forecast, initiativeQueue, threatTiles } from './engine.js';
 
 function place(state, id, x, y, hp) {
   const unit = state.units.find((u) => u.id === id);
@@ -34,9 +34,55 @@ export function stageShot(api, shot) {
   const { state, startMission, refreshOverlays, updateForecast, log } = api;
 
   if (shot === 'cover') {
-    state.screen = 'menu';
-    state.campaign = { unlocked: 3, grades: { gullwatch: 'S', brine: 'A', ferry: 'B' }, totalScore: 8240, victories: 3 };
-    state.time = 4.6;
+    // The cover is a real battle, not a menu: Mission III defend-the-beacon
+    // in the rain, threat overlay on, Bram braced on the bridge, and Kael
+    // pricing a strike into a braced raider's riposte. Grid, move tiles,
+    // weapon band, turn order, intent marks and forecast all read at once.
+    startMission(2);
+    state.round = 3;
+    state.kills = 2;
+    place(state, 'kael', 6, 3, 27);
+    place(state, 'sera', 4, 3, 21);
+    place(state, 'bram', 6, 4, 38);
+    place(state, 'iona', 4, 5, 20);
+    place(state, 'pell', 5, 5, 23);
+    place(state, 'nyx', 7, 5, 19);
+    const foes = state.units.filter((u) => u.side === 'enemy');
+    const byCls = (cls, n = 0) => foes.filter((u) => u.cls === cls)[n];
+    place(state, byCls('raider', 0).id, 7, 3, 17);
+    place(state, byCls('brute').id, 8, 4, 34);
+    place(state, byCls('raider', 1).id, 8, 2, 24);
+    place(state, byCls('skitter', 0).id, 7, 6, 13);
+    place(state, byCls('crossbow').id, 10, 2, 20);
+    place(state, byCls('hexer').id, 10, 6, 19);
+    place(state, byCls('skitter', 1).id, 9, 1, 18);
+    place(state, byCls('raider', 2).id, 10, 7, 24);
+    const bram = state.units.find((u) => u.id === 'bram');
+    bram.shield = 8;
+    bram.braced = true;
+    byCls('raider', 0).braced = true;
+    byCls('brute').status = { scorched: 2 };
+    state.momentum = 3;
+    const kael = state.units.find((u) => u.id === 'kael');
+    kael.level = 2;
+    kael.exp = 40;
+    poseQueue(state, 'kael', ['nyx', 'bram', byCls('raider', 0).id, byCls('skitter', 0).id]);
+    state.mode = 'move';
+    refreshOverlays();
+    computeIntents(state);
+    state.threatOn = true;
+    state.threat = threatTiles(state);
+    const raider = byCls('raider', 0);
+    state.cursor = { x: raider.x, y: raider.y };
+    state.selectedId = 'kael';
+    state.forecastInfo = { attacker: kael, defender: raider, defenderId: raider.id,
+      forecast: forecast(state, kael, raider, {}) };
+    state.log = [];
+    log('Bram braces on the bridge — +3 DEF, riposte +2. The beacon holds.', '#7cc0ff');
+    log('Iona tempests the Hull Brute — 🔥 Scorched, burns 3 a turn.', '#ff9a3a');
+    log('The raider braces too: forecast prices its riposte before Kael commits.', '#ffd97a');
+    log('Threat overlay on: every tile the Ashen can strike is shaded.', '#b8c9c4');
+    state.time = 6.2;
     return;
   }
 
@@ -64,8 +110,10 @@ export function stageShot(api, shot) {
     place(state, byCls('hexer').id, 7, 5, 19);
     const bram = state.units.find((u) => u.id === 'bram');
     bram.shield = 8;
-    // v3 systems on show: momentum combo live, raider Scorched, hexer Pinned,
-    // and Bram's pin turns Sera's shot into a forecast Link Strike.
+    bram.braced = true;
+    // v3+v4 systems on show: momentum combo live, raider Scorched, hexer
+    // Pinned, Bram braced on the pin, and his pin turns Sera's shot into a
+    // forecast Link Strike.
     state.momentum = 4;
     byCls('raider', 0).status = { scorched: 2 };
     byCls('hexer').status = { pinned: 1 };
@@ -76,7 +124,7 @@ export function stageShot(api, shot) {
     seraUnit.exp = 60;
     state.units.find((u) => u.id === 'nyx').cd = 2;
     state.units.find((u) => u.id === 'iona').cd = 1;
-    poseQueue(state, 'sera', ['nyx', byCls('skitter').id]);
+    poseQueue(state, 'sera', ['nyx', 'bram', byCls('skitter').id]);
     state.mode = 'move';
     refreshOverlays();
     computeIntents(state);
@@ -92,7 +140,7 @@ export function stageShot(api, shot) {
     state.log = [];
     log('Kael strikes Ash Raider for 7. Level up! ⚡ Momentum x4.', '#d9f2e4');
     log('Iona tempests the raider — 🔥 Scorched, burns 3 a turn.', '#ff9a3a');
-    log('Bram pins the raider — Sera FLANKS and Bram will ⚡ LINK.', '#7cc0ff');
+    log('Bram braces and pins the raider — Sera FLANKS, Bram will ⚡ LINK.', '#7cc0ff');
     log('Sera to act: forecast shows damage + link before committing.', '#ffd97a');
     state.time = 5.4;
     return;
@@ -122,6 +170,7 @@ export function stageShot(api, shot) {
     place(state, byCls('crossbow').id, 11, 4, 20);
     const bram = state.units.find((u) => u.id === 'bram');
     bram.shield = 6;
+    bram.braced = true;
     state.momentum = 5;
     boss.status = { scorched: 2 };
     state.kills = 2;
@@ -130,7 +179,7 @@ export function stageShot(api, shot) {
     ionaUnit.exp = 45;
     state.units.find((u) => u.id === 'kael').shield = 8;
     state.units.find((u) => u.id === 'nyx').cd = 1;
-    poseQueue(state, 'iona', ['nyx', 'sera', byCls('skitter', 0).id]);
+    poseQueue(state, 'iona', ['nyx', 'sera', 'bram', byCls('skitter', 0).id]);
     state.bell = bellMark(state);
     state.mode = 'ability';
     refreshOverlays();

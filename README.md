@@ -48,6 +48,11 @@ ability, or end the turn. Moves can be undone before acting.
   🔥 Scorched (burns 3 at the start of their own activations); Piercing
   Volley 📌 Pins (movement halved for one activation). Pills on the unit,
   ticks in the log.
+- **Brace & riposte** — ending a turn without striking is a stance, not a
+  wasted turn: 🛡 Braced units gain +3 DEF and their counterattack deals
+  +2 until their own next activation. Ashen who advance without a target
+  brace too, and the enemy planner prices a braced target's riposte into
+  its choices — baiting one is a real plan, and the forecast shows it.
 - **Enemy intent** — a red `!-N` pill, a dashed arrow and a dashed tile show
   exactly who each foe plans to hit on its next activation and for how much,
   computed with the same planner the AI uses. Threat overlay (T) shades every
@@ -80,7 +85,7 @@ ability, or end the turn. Moves can be undone before acting.
 | Arrows / WASD | Move the cursor |
 | Enter / Space | Confirm on the cursor tile |
 | Tab | Cycle wardens |
-| F / Q / E | Attack mode / ability / end turn |
+| F / Q / E | Attack mode / ability / brace (end turn, +3 DEF, riposte +2) |
 | U | Undo the move |
 | T | Threat overlay |
 | H / M / Esc | Help / mute / cancel |

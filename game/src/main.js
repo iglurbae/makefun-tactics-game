@@ -8,7 +8,7 @@ import { makeRng, seedFromUrl, shotFromUrl } from './random.js';
 import { WARDENS, ASHEN, CART, BEACON, MISSIONS, loadCampaign, saveCampaign } from './world.js';
 import { terrainAt, tileChar, unitAt, living, movementRange, attackTilesFrom, threatTiles,
   forecast, resolveStrike, healUnit, initiativeQueue, planEnemy, computeIntents,
-  bellMark, crossTiles, checkObjective, gradeBattle, applyStatus, STATUS } from './engine.js';
+  bellMark, crossTiles, checkObjective, gradeBattle, applyStatus, STATUS, BRACE } from './engine.js';
 import { draw } from './render.js';
 import { attachInput } from './input.js';
 import { sfx, setMuted, isMuted } from './audio.js';
@@ -130,6 +130,7 @@ function makeUnit(def, side, x, y, id, scaleIndex = 0) {
     atk: def.atk + atkBonus,
     shield: 0,
     status: {},
+    braced: false,
     acted: false,
     alive: true,
     level: 1,
@@ -216,6 +217,8 @@ function nextActivation() {
     return;
   }
   const unit = unitById(nextId);
+  // Brace lasts until the unit's own next activation — which is now.
+  unit.braced = false;
   // Status ailments tick on the victim's own activation: Scorched burns,
   // Pinned halves this activation's movement. Both count down here.
   unit.movPenalty = 0;
@@ -562,8 +565,10 @@ function doStrike(attacker, defender, opts, label, done) {
         defender.face = attacker.x >= defender.x ? 1 : -1;
         if (dist > 1) projectile(defender, attacker, '#ff9a7a', 40);
         after(0.3, () => {
-          const counter = resolveStrike(state, defender, attacker, state.rng, { noCounter: true, noLink: true });
-          applyStrikeResult(defender, attacker, counter, 'counters');
+          const counter = resolveStrike(state, defender, attacker, state.rng,
+            { noCounter: true, noLink: true, atkBonus: defender.braced ? BRACE.riposte : 0 });
+          applyStrikeResult(defender, attacker, counter,
+            defender.braced ? 'ripostes' : 'counters');
           after(0.4, done);
         });
       });
@@ -737,7 +742,13 @@ function endActiveTurn() {
   const unit = activeUnit();
   if (!unit || unit.side !== 'player' || state.busy) return;
   if (tileChar(state, unit.x, unit.y) === 'B') state.objectiveBonus += 300;
-  log(`${unit.name} holds position.`, '#b8c9c4');
+  // Ending the turn braces: +3 DEF and a +2 riposte until the next
+  // activation. Holding a bridge or baiting a counter is now a plan.
+  unit.braced = true;
+  floater(unit.x, unit.y, '🛡 BRACED', '#7cc0ff', true);
+  burst(unit.x, unit.y, '#7cc0ff', 14, 90);
+  log(`${unit.name} braces — +${BRACE.def} DEF, riposte +${BRACE.riposte} until next activation.`, '#7cc0ff');
+  sfx.shield();
   finishActivation(unit);
 }
 
@@ -797,7 +808,11 @@ function enemyMoveAndStrike(foe) {
         return;
       }
     }
-    log(`${foe.name} advances.`, '#b8c9c4');
+    // Ashen who advance without a target brace too — walking into them
+    // costs more, and the forecast says so before you commit.
+    foe.braced = true;
+    floater(foe.x, foe.y, '🛡 BRACED', '#ffb59a');
+    log(`${foe.name} advances and braces — +${BRACE.def} DEF, riposte +${BRACE.riposte}.`, '#ffb59a');
     finishActivation(foe);
   });
 }
