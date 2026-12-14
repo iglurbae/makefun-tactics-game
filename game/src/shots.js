@@ -35,7 +35,7 @@ export function stageShot(api, shot) {
 
   if (shot === 'cover') {
     state.screen = 'menu';
-    state.campaign = { unlocked: 2, grades: { gullwatch: 'S', brine: 'A' }, totalScore: 5140, victories: 2 };
+    state.campaign = { unlocked: 3, grades: { gullwatch: 'S', brine: 'A', ferry: 'B' }, totalScore: 8240, victories: 3 };
     state.time = 4.6;
     return;
   }
@@ -46,9 +46,11 @@ export function stageShot(api, shot) {
     // two Ashen intent marks warn who gets hit next.
     startMission(0);
     state.round = 2;
+    state.kills = 1;
     place(state, 'kael', 3, 3, 24);
     place(state, 'sera', 4, 4, 21);
-    place(state, 'bram', 4, 5, 38);
+    // Bram pins the raider at 6,4 from the west: Sera's shot is a FLANK.
+    place(state, 'bram', 5, 4, 38);
     place(state, 'iona', 3, 5, 22);
     place(state, 'pell', 2, 4, 25);
     place(state, 'nyx', 5, 6, 19);
@@ -62,10 +64,20 @@ export function stageShot(api, shot) {
     place(state, byCls('hexer').id, 7, 5, 19);
     const bram = state.units.find((u) => u.id === 'bram');
     bram.shield = 8;
+    const kael = state.units.find((u) => u.id === 'kael');
+    kael.level = 2;
+    kael.exp = 35;
+    const seraUnit = state.units.find((u) => u.id === 'sera');
+    seraUnit.exp = 60;
+    state.units.find((u) => u.id === 'nyx').cd = 2;
+    state.units.find((u) => u.id === 'iona').cd = 1;
     poseQueue(state, 'sera', ['nyx', byCls('skitter').id]);
     state.mode = 'move';
     refreshOverlays();
     computeIntents(state);
+    // dotted path preview toward the high ground east of Bram
+    const pathNode = state.moveTiles && (state.moveTiles.get('6,3') || state.moveTiles.get('5,3'));
+    if (pathNode) state.hoverPath = pathNode.path;
     const sera = state.units.find((u) => u.id === 'sera');
     const raider = byCls('raider', 0);
     state.cursor = { x: raider.x, y: raider.y };
@@ -73,9 +85,9 @@ export function stageShot(api, shot) {
     state.forecastInfo = { attacker: sera, defender: raider, defenderId: raider.id,
       forecast: forecast(state, sera, raider, {}) };
     state.log = [];
-    log('Kael strikes Ash Raider for 7.', '#d9f2e4');
+    log('Kael strikes Ash Raider for 7. Level up!', '#d9f2e4');
     log('Soot Skitter strikes Nyx for 5.', '#ff9a7a');
-    log('Bram raises the Aegis Wall — 3 shielded.', '#7cc0ff');
+    log('Bram pins the raider — Sera has a FLANK (+2 dmg, +15% hit).', '#7cc0ff');
     log('Sera to act: blue = move, red = bow range 2–3.', '#ffd97a');
     state.time = 5.4;
     return;
@@ -105,6 +117,12 @@ export function stageShot(api, shot) {
     place(state, byCls('crossbow').id, 11, 4, 20);
     const bram = state.units.find((u) => u.id === 'bram');
     bram.shield = 6;
+    state.kills = 2;
+    const ionaUnit = state.units.find((u) => u.id === 'iona');
+    ionaUnit.level = 2;
+    ionaUnit.exp = 45;
+    state.units.find((u) => u.id === 'kael').shield = 8;
+    state.units.find((u) => u.id === 'nyx').cd = 1;
     poseQueue(state, 'iona', ['nyx', 'sera', byCls('skitter', 0).id]);
     state.bell = bellMark(state);
     state.mode = 'ability';
@@ -116,6 +134,30 @@ export function stageShot(api, shot) {
     state.forecastInfo = { attacker: iona, defender: boss, defenderId: boss.id,
       forecast: forecast(state, iona, boss, { atkBonus: 3, noCounter: true }) };
     computeIntents(state);
+    // frozen mid-action dressing: storm sparks round the boss, Sera's arrow
+    // in flight, Nyx's crit number still hanging over the brute
+    const bossCx = 16 + boss.x * 64 + 32;
+    const bossCy = 104 + boss.y * 64 + 26;
+    state.particles = [];
+    for (let i = 0; i < 26; i++) {
+      const angle = (i / 26) * Math.PI * 2;
+      const radius = 34 + (i % 5) * 9;
+      state.particles.push({
+        x: bossCx + Math.cos(angle) * radius, y: bossCy + Math.sin(angle) * radius * 0.8,
+        vx: 0, vy: 0, r: 2 + (i % 3), color: i % 2 ? '#cf9dff' : '#ffd97a',
+        life: 0.1, maxLife: 1,
+      });
+    }
+    const seraPos = state.units.find((u) => u.id === 'sera');
+    state.projectiles = [{
+      x0: 16 + seraPos.x * 64 + 32, y0: 104 + seraPos.y * 64 + 14,
+      x1: bossCx, y1: bossCy - 12, t: 0.55, arc: 52, color: '#ffd97a',
+    }];
+    const brute = byCls('brute', 0);
+    state.floaters = [{
+      x: 16 + brute.x * 64 + 32, y: 104 + brute.y * 64 - 52,
+      text: 'CRIT -14', color: '#ffd97a', big: true, life: 0.15, maxLife: 1.25,
+    }];
     state.log = [];
     log('🔔 The bell marks a cross — move out before Vesskar acts!', '#cf9dff');
     log('Nyx shadowsteps behind the Hull Brute. CRIT -14!', '#ffd97a');
@@ -135,13 +177,14 @@ export function stageShot(api, shot) {
       if (u.side === 'player') {
         u.hp = hp[u.id];
         u.alive = u.hp > 0;
-        if (u.id === 'nyx') u.level = 2;
+        if (u.id === 'nyx' || u.id === 'kael') u.level = 2;
+        if (u.id === 'sera') u.exp = 70;
       } else {
         u.alive = false;
         u.hp = 0;
       }
     }
-    state.campaign = { unlocked: 2, grades: { gullwatch: 'S', brine: 'S' }, totalScore: 5140, victories: 2 };
+    state.campaign = { unlocked: 2, grades: { gullwatch: 'S', brine: 'S' }, totalScore: 5680, victories: 2 };
     state.result = { grade: 'S', stars: 3, score: 2840, survivors: 5,
       reason: 'The beacon burns again. The Brine light sweeps the harbour clean.' };
     state.screen = 'victory';

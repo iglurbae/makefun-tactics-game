@@ -83,16 +83,26 @@ export function threatTiles(state) {
 }
 
 // ----------------------------------------------------------------- combat
+// Flanking: a friendly unit (same side, wardens and objective allies count
+// together) standing beside the defender pins it in place — the strike
+// gains +2 damage and +15% hit. Positioning is a weapon.
+export function isFlanking(state, attacker, defender) {
+  const friendly = (u) => attacker.side === 'enemy' ? u.side === 'enemy' : u.side !== 'enemy';
+  return state.units.some((u) => u.alive && u.id !== attacker.id && u.id !== defender.id &&
+    friendly(u) && manhattan(u, defender) === 1);
+}
+
 // The forecast is the contract: the panel shows exactly these numbers, and
 // resolveStrike rolls against them. Terrain defence, cover, high ground,
-// shields and the scout's shadowstep crit all feed in here.
+// flanking, shields and the scout's shadowstep crit all feed in here.
 export function forecast(state, attacker, defender, opts = {}) {
   const atkTile = terrainAt(state, attacker.x, attacker.y);
   const defTile = terrainAt(state, defender.x, defender.y);
   const bonus = opts.atkBonus || 0;
-  const damage = Math.max(1, attacker.atk + bonus + atkTile.atk - defender.def - defTile.def);
+  const flank = !opts.noFlank && isFlanking(state, attacker, defender);
+  const damage = Math.max(1, attacker.atk + bonus + atkTile.atk + (flank ? 2 : 0) - defender.def - defTile.def);
   const cover = opts.ignoreCover ? 0 : defTile.cover;
-  const hit = clamp(88 - cover + (attacker.spd - defender.spd), 35, 100);
+  const hit = clamp(88 - cover + (attacker.spd - defender.spd) + (flank ? 15 : 0), 35, 100);
   const crit = clamp(attacker.crit + (opts.critBonus || 0), 0, 80);
   const critDamage = Math.round(damage * 1.6);
   const kills = damage >= defender.hp + defender.shield;
@@ -102,7 +112,7 @@ export function forecast(state, attacker, defender, opts = {}) {
       dist >= defender.rmin && dist <= defender.rmax && !kills) {
     counter = forecast(state, defender, attacker, { noCounter: true });
   }
-  return { damage, hit, crit, critDamage, kills, counter,
+  return { damage, hit, crit, critDamage, kills, counter, flank,
     cover, defBonus: defTile.def, atkBonus: atkTile.atk };
 }
 

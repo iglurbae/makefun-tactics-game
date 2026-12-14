@@ -6,7 +6,7 @@
 
 import { VIEW_W, VIEW_H, COLS, ROWS, TILE, BOARD_X, BOARD_Y, PANEL_X, PANEL_W,
   PALETTE as P, FONTS as F, key, tileHash, clamp } from './config.js';
-import { MISSIONS, WARDENS } from './world.js';
+import { MISSIONS, WARDENS, ASHEN } from './world.js';
 import { terrainAt, tileChar } from './engine.js';
 
 // ------------------------------------------------------------------ helpers
@@ -110,6 +110,21 @@ export function drawFigure(ctx, unit, cx, cy, scale = 1, opts = {}) {
   if (unit.cls === 'beacon') { drawBeacon(ctx, unit, opts.time || 0); ctx.restore(); return; }
 
   const wide = unit.cls === 'brute' || unit.cls === 'bulwark' ? 15 : unit.cls === 'bellkeeper' ? 14 : 11;
+  // flowing cape behind the body, in the class accent
+  ctx.beginPath();
+  ctx.moveTo(-6, -11);
+  ctx.quadraticCurveTo(-wide - 7, 2, -wide - 4, 21);
+  ctx.quadraticCurveTo(-wide + 3, 17, -wide + 2, 20);
+  ctx.lineTo(-4, 20);
+  ctx.closePath();
+  ctx.fillStyle = unit.accent;
+  ctx.globalAlpha *= 0.75;
+  ctx.fill();
+  ctx.globalAlpha = opts.grey ? 0.55 : 1;
+  // boots
+  ctx.fillStyle = '#2c2118';
+  ctx.fillRect(-9.5, 18.5, 7.5, 4.4);
+  ctx.fillRect(2.5, 18.5, 7.5, 4.4);
   // cloak / body
   ctx.beginPath();
   ctx.moveTo(-wide, 20);
@@ -119,9 +134,21 @@ export function drawFigure(ctx, unit, cx, cy, scale = 1, opts = {}) {
   ctx.closePath();
   ctx.fillStyle = unit.color;
   ctx.fill();
-  ctx.strokeStyle = 'rgba(6,18,26,0.55)';
-  ctx.lineWidth = 1.4;
+  ctx.strokeStyle = 'rgba(6,18,26,0.8)';
+  ctx.lineWidth = 2.1;
   ctx.stroke();
+  // shoulder pauldrons + scarf
+  for (const sx of [-8.6, 8.6]) {
+    ctx.beginPath();
+    ctx.arc(sx, -9.5, 4.6, 0, Math.PI * 2);
+    ctx.fillStyle = unit.accent;
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(6,18,26,0.6)';
+    ctx.lineWidth = 1.3;
+    ctx.stroke();
+  }
+  ctx.fillStyle = unit.accent;
+  ctx.fillRect(-6.4, -13.4, 12.8, 3.6);
   // cloak shading + trim
   ctx.beginPath();
   ctx.moveTo(0, -12);
@@ -426,21 +453,26 @@ function drawTile(ctx, state, x, y) {
   const t = state.time;
   let base;
   switch (ch) {
-    case '~': base = h > 0.5 ? '#175d7d' : '#14506b'; break;
-    case 's': base = '#3d8fa8'; break;
-    case ',': base = h > 0.5 ? '#e3cd9a' : '#dcc48e'; break;
-    case 'f': base = h > 0.5 ? '#3f7a4a' : '#39703f'; break;
-    case 'h': base = h > 0.5 ? '#8a9a5b' : '#7d8f52'; break;
-    case 'r': base = '#b8a888'; break;
-    case 'b': base = '#175d7d'; break;
-    case '#': base = '#5b6670'; break;
-    case 'u': base = h > 0.5 ? '#9a9484' : '#8f8978'; break;
-    case 'B': base = '#c9b896'; break;
-    case 'X': base = '#b8a888'; break;
-    default: base = (x + y) % 2 ? '#6fae5e' : '#67a457';
+    case '~': base = h > 0.5 ? '#14607f' : '#0f4f6e'; break;
+    case 's': base = '#3593ad'; break;
+    case ',': base = h > 0.5 ? '#ecd7a4' : '#e2c98f'; break;
+    case 'f': base = h > 0.5 ? '#2f6b3c' : '#2a6136'; break;
+    case 'h': base = h > 0.5 ? '#93a55e' : '#859653'; break;
+    case 'r': base = '#c2b08c'; break;
+    case 'b': base = '#14607f'; break;
+    case '#': base = '#525e68'; break;
+    case 'u': base = h > 0.5 ? '#a39b87' : '#968e78'; break;
+    case 'B': base = '#d3bf98'; break;
+    case 'X': base = '#c2b08c'; break;
+    default: base = (x + y) % 2 ? '#5da24e' : '#549647';
   }
   ctx.fillStyle = base;
   ctx.fillRect(px, py, TILE, TILE);
+  // bevel: lit top edge, shaded bottom — tiles read as raised ground
+  ctx.fillStyle = 'rgba(255,255,240,0.13)';
+  ctx.fillRect(px, py, TILE, 3);
+  ctx.fillStyle = 'rgba(0,0,0,0.16)';
+  ctx.fillRect(px, py + TILE - 4, TILE, 4);
 
   if (ch === '~' || ch === 's' || ch === 'b') {
     // animated wavelets
@@ -481,9 +513,13 @@ function drawTile(ctx, state, x, y) {
     ctx.fillRect(px + 3, py + TILE - 13, TILE - 6, 4);
   }
   if (ch === 'f') {
-    for (let i = 0; i < 3; i++) {
-      const tx = px + 14 + tileHash(x * 3 + i, y) * 36;
-      const ty = py + 20 + tileHash(x, y * 3 + i) * 30;
+    for (let i = 0; i < 4; i++) {
+      const tx = px + 12 + tileHash(x * 3 + i, y) * 40;
+      const ty = py + 24 + tileHash(x, y * 3 + i) * 32;
+      ctx.beginPath();
+      ctx.ellipse(tx + 3, ty + 10, 11, 3.4, 0, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(0,0,0,0.25)';
+      ctx.fill();
       ctx.fillStyle = '#5a3d22';
       ctx.fillRect(tx - 2, ty, 4, 9);
       for (let layer = 0; layer < 3; layer++) {
@@ -494,7 +530,7 @@ function drawTile(ctx, state, x, y) {
         ctx.lineTo(tx, ly - 14);
         ctx.lineTo(tx + w, ly);
         ctx.closePath();
-        ctx.fillStyle = layer % 2 ? '#2c5f38' : '#34703f';
+        ctx.fillStyle = layer % 2 ? '#1f4d2a' : '#2a6338';
         ctx.fill();
       }
     }
@@ -610,21 +646,69 @@ function drawTile(ctx, state, x, y) {
       ctx.beginPath(); ctx.arc(px + 14 + h2 * 36, py + 14 + h * 30, 2.6, 0, Math.PI * 2); ctx.fill();
     }
   }
+  // terrain rule badge: the bonus is printed on the tile itself
+  const badge = ch === 'f' ? '+2DEF·cover' : ch === 'h' ? '+2 ATK'
+    : ch === 'u' ? '+2 DEF' : ch === 's' ? 'slow+1DEF' : ch === 'B' ? '+1 DEF' : null;
+  if (badge) {
+    ctx.font = '700 9.5px "Segoe UI", system-ui, sans-serif';
+    const bw = ctx.measureText(badge).width + 10;
+    roundRect(ctx, px + 3, py + TILE - 17, bw, 14, 7);
+    ctx.fillStyle = 'rgba(8,26,20,0.78)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255,233,184,0.55)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    text(ctx, badge, px + 3 + bw / 2, py + TILE - 6.5,
+      '700 9.5px "Segoe UI", system-ui, sans-serif', '#ffe9b8', 'center');
+  }
   // grid line
-  ctx.strokeStyle = 'rgba(10,30,42,0.35)';
+  ctx.strokeStyle = 'rgba(10,30,42,0.4)';
   ctx.lineWidth = 1;
   ctx.strokeRect(px + 0.5, py + 0.5, TILE - 1, TILE - 1);
 }
 
-function tileOverlay(ctx, x, y, fill, edge, inset = 2) {
+function tileOverlay(ctx, x, y, fill, edge, inset = 2, pattern = null) {
   const px = BOARD_X + x * TILE;
   const py = BOARD_Y + y * TILE;
   roundRect(ctx, px + inset, py + inset, TILE - inset * 2, TILE - inset * 2, 7);
   ctx.fillStyle = fill;
   ctx.fill();
   ctx.strokeStyle = edge;
-  ctx.lineWidth = 2;
+  ctx.lineWidth = 2.4;
   ctx.stroke();
+  // inner white keyline so overlays survive any terrain colour
+  roundRect(ctx, px + inset + 3, py + inset + 3, TILE - (inset + 3) * 2, TILE - (inset + 3) * 2, 5);
+  ctx.strokeStyle = 'rgba(255,255,255,0.5)';
+  ctx.lineWidth = 1.2;
+  ctx.stroke();
+  const cx = px + TILE / 2;
+  const cy = py + TILE / 2;
+  if (pattern === 'move') {
+    ctx.beginPath();
+    ctx.arc(cx, cy, 4.2, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(255,255,255,0.85)';
+    ctx.fill();
+  } else if (pattern === 'attack') {
+    ctx.strokeStyle = 'rgba(255,235,225,0.75)';
+    ctx.lineWidth = 2.2;
+    ctx.lineCap = 'round';
+    for (const [dx, dy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+      ctx.beginPath();
+      ctx.moveTo(cx + dx * 17, cy + dy * 9);
+      ctx.lineTo(cx + dx * 17, cy + dy * 17);
+      ctx.lineTo(cx + dx * 9, cy + dy * 17);
+      ctx.stroke();
+    }
+  } else if (pattern === 'ability') {
+    ctx.beginPath();
+    ctx.moveTo(cx, cy - 9);
+    ctx.lineTo(cx + 7, cy);
+    ctx.lineTo(cx, cy + 9);
+    ctx.lineTo(cx - 7, cy);
+    ctx.closePath();
+    ctx.fillStyle = 'rgba(255,255,255,0.8)';
+    ctx.fill();
+  }
 }
 
 const CLASS_LETTER = {
@@ -659,9 +743,9 @@ function drawBoardUnit(ctx, state, unit) {
     // chevron
     const bobY = Math.sin(state.time * 5) * 3;
     ctx.beginPath();
-    ctx.moveTo(cx - 8, cy - 46 + bobY);
-    ctx.lineTo(cx + 8, cy - 46 + bobY);
-    ctx.lineTo(cx, cy - 37 + bobY);
+    ctx.moveTo(cx - 9, cy - 64 + bobY);
+    ctx.lineTo(cx + 9, cy - 64 + bobY);
+    ctx.lineTo(cx, cy - 54 + bobY);
     ctx.closePath();
     ctx.fillStyle = P.goldBright;
     ctx.fill();
@@ -679,25 +763,91 @@ function drawBoardUnit(ctx, state, unit) {
     ctx.setLineDash([]);
   }
   const idleBob = unit.alive && !unit.acted ? Math.sin(state.time * 2.6 + unit.x * 1.7 + unit.y) * 1.4 : 0;
-  drawFigure(ctx, unit, cx, cy, 1, { grey: unit.acted && unit.side !== 'ally', bob: idleBob, time: state.time });
-  // HP bar + name for boss / objective units
-  const barW = unit.boss ? 64 : 44;
-  hpBar(ctx, cx - barW / 2, cy + 27, barW, unit, unit.boss ? 8 : 6);
-  if (unit.boss || unit.side === 'ally') {
-    text(ctx, unit.boss ? 'VESSKAR' : unit.name.split(' ')[0].toUpperCase(),
-      cx, cy - (unit.boss ? 58 : 40), F.tinyBold, unit.boss ? '#ffd97a' : '#ffe9b8', 'center');
+  // boss aura: a slow violet ring of tolling sound
+  if (unit.boss) {
+    const pulse = 0.5 + 0.5 * Math.sin(state.time * 2.2);
+    ctx.beginPath();
+    ctx.arc(cx, cy - 6, 40 + pulse * 7, 0, Math.PI * 2);
+    ctx.strokeStyle = `rgba(176,102,255,${0.35 + pulse * 0.3})`;
+    ctx.lineWidth = 2.6;
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(cx, cy - 6, 30 + pulse * 5, 0, Math.PI * 2);
+    ctx.strokeStyle = `rgba(255,217,122,${0.25 + pulse * 0.25})`;
+    ctx.lineWidth = 1.8;
+    ctx.stroke();
+  }
+  drawFigure(ctx, unit, cx, cy, unit.boss ? 1.08 : 1.18,
+    { grey: unit.acted && unit.side !== 'ally', bob: idleBob, time: state.time });
+  // name plate over every unit — who is who at a glance
+  const plate = unit.boss ? 'VESSKAR' : unit.side === 'player' ? unit.name.toUpperCase()
+    : unit.side === 'ally' ? unit.name.split(' ')[0].toUpperCase()
+    : unit.name.replace('Ash ', '').replace('Cinder ', '').replace('Ember ', '').replace('Hull ', '').replace('Soot ', '').toUpperCase();
+  ctx.font = unit.boss ? '700 13px "Segoe UI", system-ui, sans-serif' : '700 10px "Segoe UI", system-ui, sans-serif';
+  const plateW = ctx.measureText(plate).width + 12;
+  const plateY = cy - (unit.boss ? 66 : 50);
+  roundRect(ctx, cx - plateW / 2, plateY, plateW, unit.boss ? 19 : 15, 7);
+  ctx.fillStyle = unit.side === 'player' ? 'rgba(10,60,56,0.88)'
+    : unit.side === 'enemy' ? 'rgba(74,26,14,0.88)' : 'rgba(74,56,10,0.88)';
+  ctx.fill();
+  ctx.strokeStyle = unit.side === 'player' ? P.player : unit.side === 'enemy' ? P.enemy : P.ally;
+  ctx.lineWidth = 1.3;
+  ctx.stroke();
+  text(ctx, plate, cx, plateY + (unit.boss ? 14 : 11.5),
+    unit.boss ? '700 13px "Segoe UI", system-ui, sans-serif' : '700 10px "Segoe UI", system-ui, sans-serif',
+    '#ffffff', 'center');
+  // HP bar with the number printed on it
+  const barW = unit.boss ? 66 : 52;
+  hpBar(ctx, cx - barW / 2, cy + 26, barW, unit, unit.boss ? 10 : 9);
+  ctx.font = '700 9px "Segoe UI", system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = 'rgba(6,18,26,0.9)';
+  const hpLabel = `${unit.hp}/${unit.maxHp}`;
+  ctx.strokeText(hpLabel, cx, cy + (unit.boss ? 34.5 : 33.5));
+  ctx.fillStyle = '#ffffff';
+  ctx.fillText(hpLabel, cx, cy + (unit.boss ? 34.5 : 33.5));
+  // shield pill
+  if (unit.shield > 0) {
+    roundRect(ctx, cx - barW / 2 - 4, cy + 12, 30, 14, 7);
+    ctx.fillStyle = 'rgba(20,70,120,0.92)';
+    ctx.fill();
+    ctx.strokeStyle = '#7cc0ff';
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+    text(ctx, `⛨${unit.shield}`, cx - barW / 2 + 11, cy + 22.5, F.tinyBold, '#cfe9ff', 'center');
+  }
+  // ability state pip for wardens: gold star = ready, CDn = cooling down
+  if (unit.side === 'player' && unit.ability && !unit.acted) {
+    const ready = unit.cd <= 0;
+    ctx.beginPath();
+    ctx.arc(cx - 21, cy - 30, 9.5, 0, Math.PI * 2);
+    ctx.fillStyle = ready ? 'rgba(90,66,24,0.95)' : 'rgba(20,44,58,0.92)';
+    ctx.fill();
+    ctx.strokeStyle = ready ? P.goldBright : P.textDim;
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    text(ctx, ready ? '★' : String(unit.cd), cx - 21, cy - 26.2,
+      ready ? '700 12px "Segoe UI", sans-serif' : F.tinyBold,
+      ready ? P.goldBright : '#ff9a7a', 'center');
   }
   // class badge
   ctx.beginPath();
-  ctx.arc(cx + 19, cy + 15, 8.4, 0, Math.PI * 2);
+  ctx.arc(cx + 23, cy + 16, 9.6, 0, Math.PI * 2);
   ctx.fillStyle = unit.side === 'player' ? P.playerDark : unit.side === 'enemy' ? P.enemyDark : '#8a6a1e';
   ctx.fill();
-  ctx.strokeStyle = 'rgba(255,255,255,0.85)';
-  ctx.lineWidth = 1.4;
+  ctx.strokeStyle = 'rgba(255,255,255,0.9)';
+  ctx.lineWidth = 1.6;
   ctx.stroke();
-  text(ctx, CLASS_LETTER[unit.cls] || '?', cx + 19, cy + 18.6, F.tinyBold, '#ffffff', 'center');
+  text(ctx, CLASS_LETTER[unit.cls] || '?', cx + 23, cy + 20, '700 12px "Segoe UI", sans-serif', '#ffffff', 'center');
   if (unit.level > 1) {
-    text(ctx, `Lv${unit.level}`, cx - 19, cy + 18.6, F.tinyBold, '#ffe9b8', 'center');
+    roundRect(ctx, cx - 34, cy + 8, 30, 15, 7);
+    ctx.fillStyle = 'rgba(90,66,24,0.95)';
+    ctx.fill();
+    ctx.strokeStyle = P.goldBright;
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+    text(ctx, `Lv${unit.level}`, cx - 19, cy + 19, F.tinyBold, P.goldBright, 'center');
   }
   if (unit.acted && (unit.side === 'player' || unit.side === 'enemy')) {
     ctx.beginPath();
@@ -715,31 +865,41 @@ function drawBoardUnit(ctx, state, unit) {
     ctx.lineTo(cx - 15.4, cy - 27.4);
     ctx.stroke();
   }
-  // enemy intent marker
+  // enemy intent marker: who it will hit, and for how much
   if (unit.side === 'enemy' && unit.intent && !unit.acted) {
-    const pulse = 0.6 + 0.4 * Math.sin(state.time * 6);
-    ctx.beginPath();
-    ctx.arc(cx + 20, cy - 28, 9, 0, Math.PI * 2);
-    ctx.fillStyle = `rgba(200,40,30,${pulse})`;
+    const pulse = 0.75 + 0.25 * Math.sin(state.time * 6);
+    const label = unit.intent.kills ? `! -${unit.intent.damage} KILL` : `! -${unit.intent.damage}`;
+    ctx.font = '700 11.5px "Segoe UI", system-ui, sans-serif';
+    const w = ctx.measureText(label).width + 14;
+    roundRect(ctx, cx + 13, cy - 34, w, 19, 9);
+    ctx.fillStyle = `rgba(196,36,26,${pulse})`;
     ctx.fill();
     ctx.strokeStyle = '#ffd9d0';
-    ctx.lineWidth = 1.6;
+    ctx.lineWidth = 1.7;
     ctx.stroke();
-    text(ctx, '!', cx + 20, cy - 24.2, F.bodyBold, '#ffffff', 'center');
+    text(ctx, label, cx + 13 + w / 2, cy - 20.5, '700 11.5px "Segoe UI", system-ui, sans-serif', '#ffffff', 'center');
   }
   // forecast bubble over the targeted defender
   if (state.forecastInfo && state.forecastInfo.defenderId === unit.id) {
     const f = state.forecastInfo.forecast;
-    const label = `-${f.damage}  ${f.hit}%${f.kills ? '  KILL' : ''}`;
-    ctx.font = F.smallBold;
-    const w = ctx.measureText(label).width + 18;
-    roundRect(ctx, cx - w / 2, cy - 72, w, 24, 7);
-    ctx.fillStyle = f.kills ? 'rgba(160,30,24,0.95)' : 'rgba(13,34,48,0.95)';
+    const label = `-${f.damage} HP · ${f.hit}%${f.flank ? ' · FLANK' : ''}${f.kills ? ' · KILL' : ''}`;
+    ctx.font = '700 14px "Segoe UI", system-ui, sans-serif';
+    const w = ctx.measureText(label).width + 22;
+    const by = cy - 92;
+    roundRect(ctx, cx - w / 2, by, w, 29, 8);
+    ctx.fillStyle = f.kills ? 'rgba(170,28,20,0.97)' : 'rgba(10,30,46,0.97)';
     ctx.fill();
-    ctx.strokeStyle = P.gold;
-    ctx.lineWidth = 1.6;
+    ctx.strokeStyle = P.goldBright;
+    ctx.lineWidth = 2;
     ctx.stroke();
-    text(ctx, label, cx, cy - 55.5, F.smallBold, '#ffffff', 'center');
+    ctx.beginPath();
+    ctx.moveTo(cx - 7, by + 29);
+    ctx.lineTo(cx + 7, by + 29);
+    ctx.lineTo(cx, by + 38);
+    ctx.closePath();
+    ctx.fillStyle = f.kills ? 'rgba(170,28,20,0.97)' : 'rgba(10,30,46,0.97)';
+    ctx.fill();
+    text(ctx, label, cx, by + 20, '700 14px "Segoe UI", system-ui, sans-serif', '#ffffff', 'center');
   }
 }
 
@@ -783,34 +943,42 @@ function drawTurnOrder(state, ctx) {
   });
   const areaX = 72;
   const areaW = 768 - 72 - 6;
-  const chipW = Math.min(88, areaW / Math.max(1, ids.length));
-  const SHORT = { raider: 'Raid', crossbow: 'Cros', hexer: 'Hex', brute: 'Brut', skitter: 'Skit', bellkeeper: 'Vess' };
+  // the acting unit's chip stretches wide — NOW is unmissable
+  const weights = ids.map((id) => (state.activeId === id ? 1.85 : 1));
+  const totalW = weights.reduce((a, b) => a + b, 0) || 1;
+  const SHORT = { raider: 'Raider', crossbow: 'Cross', hexer: 'Hexer', brute: 'Brute', skitter: 'Skit', bellkeeper: 'Vesskar' };
+  let cursorX = areaX;
   ids.forEach((id, i) => {
     const unit = state.units.find((u) => u.id === id);
-    const x = areaX + i * chipW;
+    const chipW = areaW * weights[i] / totalW;
+    const x = cursorX;
+    cursorX += chipW;
     const active = state.activeId === id;
-    roundRect(ctx, x + 1.5, 64, chipW - 3, 32, 7);
-    ctx.fillStyle = active ? '#5a4218' : unit.acted ? 'rgba(30,48,60,0.85)' : '#17394f';
+    roundRect(ctx, x + 1.5, 63, chipW - 3, 34, 8);
+    ctx.fillStyle = active ? '#6b4e12' : unit.acted ? 'rgba(30,48,60,0.85)' : '#17394f';
     ctx.fill();
     ctx.strokeStyle = active ? P.goldBright : unit.side === 'player' ? P.player : P.enemy;
-    ctx.lineWidth = active ? 2.4 : 1.4;
+    ctx.lineWidth = active ? 2.8 : 1.5;
     ctx.stroke();
-    // portrait dot
-    ctx.beginPath();
-    ctx.arc(x + 11, 80, 8.4, 0, Math.PI * 2);
-    ctx.fillStyle = unit.color;
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(255,255,255,0.8)';
-    ctx.lineWidth = 1.2;
-    ctx.stroke();
-    text(ctx, CLASS_LETTER[unit.cls] || '?', x + 11, 83.8, F.tinyBold, '#ffffff', 'center');
+    // mini figure portrait, clipped into the chip
+    ctx.save();
+    roundRect(ctx, x + 1.5, 63, chipW - 3, 34, 8);
+    ctx.clip();
+    drawFigure(ctx, unit, x + 15, 86, 0.52, { grey: unit.acted, time: state.time });
+    ctx.restore();
     const name = SHORT[unit.cls] || unit.name;
-    text(ctx, name.slice(0, 5), x + 21.5, 76, '700 10.5px "Segoe UI", system-ui, sans-serif',
-      unit.acted ? P.textDim : P.text);
-    text(ctx, `SPD ${unit.spd}`, x + 21.5, 87, '10px "Segoe UI", system-ui, sans-serif', P.textDim);
-    hpBar(ctx, x + 21.5, 90, Math.max(14, chipW - 26), unit, 3.4);
-    if (i < ids.length - 1) {
-      text(ctx, '›', x + chipW - 3, 86, F.bodyBold, P.textDim, 'center');
+    let label = active ? `${name} · NOW` : name;
+    ctx.font = '700 11px "Segoe UI", system-ui, sans-serif';
+    while (label.length > 2 && ctx.measureText(label).width > chipW - 32) label = label.slice(0, -1);
+    text(ctx, label, x + 28, 77, '700 11px "Segoe UI", system-ui, sans-serif',
+      active ? '#ffe9b8' : unit.acted ? P.textDim : P.text);
+    text(ctx, active ? `SPD ${unit.spd} · ${unit.hp}HP` : `S${unit.spd}·${unit.hp}`, x + 28, 89.5,
+      '10px "Segoe UI", system-ui, sans-serif', active ? '#ffd97a' : P.textDim);
+    hpBar(ctx, x + 28, 92.5, Math.max(14, chipW - 34), unit, 3.4);
+    if (unit.acted) {
+      text(ctx, '✓', x + chipW - 9, 76, '700 12px "Segoe UI", sans-serif', '#9fd8c9', 'center');
+    } else if (i < ids.length - 1) {
+      text(ctx, '›', x + chipW - 2, 86, F.bodyBold, P.textDim, 'center');
     }
   });
 }
@@ -838,11 +1006,25 @@ function drawUnitCard(state, ctx, unit) {
   ctx.save();
   roundRect(ctx, x + 12, y + 12, 104, 138, 9);
   ctx.clip();
+  // sunburst rays behind the portrait
+  ctx.save();
+  ctx.translate(x + 64, y + 84);
+  for (let i = 0; i < 12; i++) {
+    ctx.rotate(Math.PI / 6);
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(90, -13);
+    ctx.lineTo(90, 13);
+    ctx.closePath();
+    ctx.fillStyle = i % 2 ? 'rgba(255,233,184,0.07)' : 'rgba(255,233,184,0.02)';
+    ctx.fill();
+  }
+  ctx.restore();
   ctx.beginPath();
-  ctx.ellipse(x + 64, y + 132, 40, 9, 0, 0, Math.PI * 2);
-  ctx.fillStyle = 'rgba(0,0,0,0.35)';
+  ctx.ellipse(x + 64, y + 136, 42, 9, 0, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(0,0,0,0.4)';
   ctx.fill();
-  drawFigure(ctx, unit, x + 64, y + 92, 1.55, { time: state.time });
+  drawFigure(ctx, unit, x + 64, y + 94, 1.95, { time: state.time });
   ctx.restore();
   text(ctx, unit.side === 'player' ? 'WARDEN' : unit.side === 'enemy' ? 'ASHEN TIDE' : 'OBJECTIVE',
     x + 64, y + 166, F.tinyBold,
@@ -851,35 +1033,81 @@ function drawUnitCard(state, ctx, unit) {
 
   const tx = x + 130;
   text(ctx, unit.name, tx, y + 32, F.heading, P.parchment);
+  // action pips: MOVE then ACT, lit while still available this activation
+  if (unit.side === 'player') {
+    const isActive = state.activeId === unit.id;
+    const pips = [['MOVE', isActive && !state.moved && !unit.acted],
+      ['ACT', isActive && !unit.acted]];
+    pips.forEach(([label, lit], i) => {
+      const px2 = x + PANEL_W - 128 + i * 62;
+      roundRect(ctx, px2, y + 14, 56, 20, 10);
+      ctx.fillStyle = lit ? 'rgba(20,125,116,0.95)' : 'rgba(30,48,60,0.85)';
+      ctx.fill();
+      ctx.strokeStyle = lit ? P.player : '#4a5a66';
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+      text(ctx, `${lit ? '●' : '○'} ${label}`, px2 + 28, y + 28, F.tinyBold,
+        lit ? '#d9fff8' : P.textDim, 'center');
+    });
+  }
   text(ctx, unit.title ? `${unit.title}  ·  ${unit.acted ? 'acted' : 'ready'}` : (unit.boss ? 'Boss of the Drowned Bell' : 'Ashen Tide'),
-    tx, y + 52, F.small, P.textDim);
+    tx, y + 50, F.small, P.textDim);
+  // standing terrain and what it grants, right on the card
+  const terr = terrainAt(state, unit.x, unit.y);
+  const terrBits = [terr.name];
+  if (terr.def) terrBits.push(`+${terr.def} DEF`);
+  if (terr.cover) terrBits.push(`cover −${terr.cover}%`);
+  if (terr.atk) terrBits.push(`+${terr.atk} ATK`);
+  text(ctx, `⌂ ${terrBits.join(' · ')}`, tx, y + 67, F.smallBold, '#ffe9b8');
   // HP
   text(ctx, `HP ${unit.hp}/${unit.maxHp}${unit.shield ? `  +${unit.shield} shield` : ''}`,
-    tx, y + 74, F.bodyBold, unit.hp / unit.maxHp > 0.35 ? '#5ee6a0' : '#ffb84d');
-  hpBar(ctx, tx, y + 80, PANEL_W - 150, unit, 9);
+    x + PANEL_W - 16, y + 67, F.bodyBold, unit.hp / unit.maxHp > 0.35 ? '#5ee6a0' : '#ffb84d', 'right');
+  hpBar(ctx, tx, y + 73, PANEL_W - 150, unit, 9);
+  // XP progress for wardens
+  if (unit.side === 'player') {
+    roundRect(ctx, tx, y + 85, PANEL_W - 150, 4.5, 2);
+    ctx.fillStyle = 'rgba(6,18,26,0.85)';
+    ctx.fill();
+    roundRect(ctx, tx + 0.5, y + 85.5, Math.max(3, (PANEL_W - 151) * clamp((unit.exp || 0) / 100, 0, 1)), 3.5, 2);
+    ctx.fillStyle = P.goldBright;
+    ctx.fill();
+  }
   // stat grid
   const stats = [
     ['ATK', unit.atk], ['DEF', unit.def], ['SPD', unit.spd],
     ['MOV', unit.mov], ['RANGE', unit.rmax ? `${unit.rmin}–${unit.rmax}` : '—'], ['CRIT', `${unit.crit}%`],
   ];
+  const statColors = ['#ff9a7a', '#7cc0ff', '#5ee6a0', '#ffd97a', '#cf9dff', '#ff9db0'];
   stats.forEach(([label, value], i) => {
     const sx = tx + (i % 3) * 108;
-    const sy = y + 108 + Math.floor(i / 3) * 34;
-    roundRect(ctx, sx, sy - 16, 100, 30, 6);
+    const sy = y + 106 + Math.floor(i / 3) * 32;
+    roundRect(ctx, sx, sy - 15, 100, 29, 6);
     ctx.fillStyle = 'rgba(23,57,79,0.85)';
     ctx.fill();
-    text(ctx, label, sx + 9, sy + 4, F.tinyBold, P.textDim);
-    text(ctx, String(value), sx + 92, sy + 5, F.bodyBold, P.text, 'right');
+    ctx.fillStyle = statColors[i];
+    ctx.fillRect(sx, sy - 15, 4, 29);
+    text(ctx, label, sx + 11, sy + 4, F.tinyBold, P.textDim);
+    text(ctx, String(value), sx + 92, sy + 5, '700 17px "Segoe UI", system-ui, sans-serif', P.text, 'right');
   });
-  // ability / blurb
+  // ability / blurb, with cooldown pips
   if (unit.ability) {
     const ready = unit.cd <= 0;
-    text(ctx, `★ ${unit.ability.name}`, tx, y + 168, F.bodyBold, ready ? P.goldBright : P.textDim);
-    text(ctx, ready ? 'READY (Q)' : `cooldown ${unit.cd}`, x + PANEL_W - 16, y + 168, F.smallBold,
+    text(ctx, `★ ${unit.ability.name}`, tx, y + 166, F.bodyBold, ready ? P.goldBright : P.textDim);
+    const total = unit.ability.cd || 3;
+    for (let i = 0; i < total; i++) {
+      ctx.beginPath();
+      ctx.arc(x + PANEL_W - 176 + i * 17, y + 161, 6.4, 0, Math.PI * 2);
+      ctx.fillStyle = i < total - unit.cd ? P.goldBright : 'rgba(30,48,60,0.9)';
+      ctx.fill();
+      ctx.strokeStyle = P.gold;
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+    }
+    text(ctx, ready ? 'READY (Q)' : `CD ${unit.cd}`, x + PANEL_W - 16, y + 166, F.smallBold,
       ready ? '#5ee6a0' : '#ff9a7a', 'right');
-    wrapText(ctx, unit.ability.desc, tx, y + 188, PANEL_W - 150, 16, F.small, P.textDim, 1);
+    wrapText(ctx, unit.ability.desc, tx, y + 186, PANEL_W - 150, 16, F.small, P.textDim, 1);
   } else {
-    wrapText(ctx, unit.blurb || '', tx, y + 170, PANEL_W - 150, 17, F.small, P.textDim, 2);
+    wrapText(ctx, unit.blurb || '', tx, y + 168, PANEL_W - 150, 17, F.small, P.textDim, 2);
   }
 }
 
@@ -920,27 +1148,59 @@ function drawForecast(state, ctx) {
   const info = state.forecastInfo;
   if (info) {
     const { attacker, defender, forecast: f } = info;
-    text(ctx, 'DAMAGE FORECAST', x + 14, y + 24, F.tinyBold, P.goldBright);
-    text(ctx, `${attacker.name} → ${defender.name}`, x + 14, y + 46, F.bodyBold, P.text);
-    const cols = [
-      ['DMG', String(f.damage), '#ff9a7a'],
-      ['HIT', `${f.hit}%`, '#7cc0ff'],
-      ['CRIT', `${f.crit}% · ${f.critDamage}`, P.goldBright],
-      ['TARGET HP', `${defender.hp}${defender.shield ? `+${defender.shield}` : ''}`, '#5ee6a0'],
-    ];
-    cols.forEach(([label, value, color], i) => {
-      const cx = x + 14 + i * 112;
-      text(ctx, label, cx, y + 68, F.tinyBold, P.textDim);
-      text(ctx, value, cx, y + 90, '700 19px "Segoe UI", system-ui, sans-serif', color);
-    });
+    text(ctx, 'DAMAGE FORECAST', x + 14, y + 22, F.tinyBold, P.goldBright);
     const notes = [];
-    if (f.kills) notes.push('This strike kills.');
-    if (f.cover) notes.push(`Cover −${f.cover}% hit.`);
-    if (f.defBonus) notes.push(`Terrain +${f.defBonus} DEF.`);
-    if (f.atkBonus) notes.push(`High ground +${f.atkBonus} ATK.`);
-    if (f.counter) notes.push(`Counter: ${f.counter.damage} dmg at ${f.counter.hit}%.`);
-    else if (defender.atk > 0) notes.push('No counterattack.');
-    text(ctx, notes.join('  '), x + PANEL_W - 14, y + 24, F.small, P.textDim, 'right');
+    if (f.flank) notes.push('FLANK +2 dmg · +15% hit');
+    if (f.cover) notes.push(`cover −${f.cover}%`);
+    if (f.defBonus) notes.push(`terrain +${f.defBonus} DEF`);
+    if (f.atkBonus) notes.push(`high ground +${f.atkBonus} ATK`);
+    if (f.counter) notes.push(`counter ${f.counter.damage} @ ${f.counter.hit}%`);
+    else if (defender.atk > 0) notes.push('no counterattack');
+    text(ctx, notes.join('  ·  '), x + PANEL_W - 14, y + 22, F.smallBold,
+      f.flank ? '#ffd97a' : P.textDim, 'right');
+    // versus portraits
+    drawFigure(ctx, attacker, x + 40, y + 62, 0.85, { time: state.time });
+    drawFigure(ctx, defender, x + PANEL_W - 40, y + 62, 0.85, { time: state.time });
+    text(ctx, attacker.name.split(',')[0], x + 40, y + 96, F.tinyBold, P.player, 'center');
+    text(ctx, defender.name.split(',')[0], x + PANEL_W - 40, y + 96, F.tinyBold, '#ff9a7a', 'center');
+    // centre numbers
+    const midX = x + PANEL_W / 2;
+    text(ctx, `-${f.damage}`, midX - 76, y + 58, '700 30px "Segoe UI", system-ui, sans-serif',
+      f.kills ? '#ff5a3a' : '#ff9a7a', 'center');
+    text(ctx, 'DMG', midX - 76, y + 74, F.tinyBold, P.textDim, 'center');
+    text(ctx, `${f.hit}%`, midX, y + 58, '700 30px "Segoe UI", system-ui, sans-serif', '#7cc0ff', 'center');
+    text(ctx, 'HIT', midX, y + 74, F.tinyBold, P.textDim, 'center');
+    text(ctx, `${f.crit}%`, midX + 76, y + 58, '700 30px "Segoe UI", system-ui, sans-serif', P.goldBright, 'center');
+    text(ctx, `CRIT · ${f.critDamage}`, midX + 76, y + 74, F.tinyBold, P.textDim, 'center');
+    if (f.kills) {
+      roundRect(ctx, midX - 44, y + 30, 88, 20, 10);
+      ctx.fillStyle = 'rgba(170,28,20,0.97)';
+      ctx.fill();
+      ctx.strokeStyle = '#ffd9d0';
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+      text(ctx, '☠ KILLING BLOW', midX, y + 44.5, F.tinyBold, '#ffffff', 'center');
+    }
+    // defender HP after: green kept, red chunk lost
+    const barX = x + 96;
+    const barW = PANEL_W - 192;
+    const before = clamp(defender.hp / defender.maxHp, 0, 1);
+    const after = clamp((defender.hp + defender.shield - f.damage) / defender.maxHp, 0, 1);
+    roundRect(ctx, barX, y + 84, barW, 11, 5);
+    ctx.fillStyle = 'rgba(6,18,26,0.9)';
+    ctx.fill();
+    if (before > 0) {
+      roundRect(ctx, barX + 1, y + 85, Math.max(3, (barW - 2) * before), 9, 4);
+      ctx.fillStyle = '#ff5a3a';
+      ctx.fill();
+    }
+    if (after > 0) {
+      roundRect(ctx, barX + 1, y + 85, Math.max(3, (barW - 2) * after), 9, 4);
+      ctx.fillStyle = '#5ee6a0';
+      ctx.fill();
+    }
+    text(ctx, `${defender.hp}${defender.shield ? `+${defender.shield}` : ''} → ${Math.max(0, defender.hp + defender.shield - f.damage)} HP`,
+      midX, y + 93, '700 10px "Segoe UI", sans-serif', '#ffffff', 'center');
   } else {
     const cursor = state.cursor;
     const terr = terrainAt(state, cursor.x, cursor.y);
@@ -971,8 +1231,24 @@ function drawLog(state, ctx) {
 function drawObjective(state, ctx) {
   const x = PANEL_X;
   panel(ctx, x, 104, PANEL_W, 64);
-  text(ctx, state.mission.name.toUpperCase(), x + 14, 128, F.smallBold, P.goldBright);
-  wrapText(ctx, `Objective: ${state.mission.objectiveText}`, x + 14, 150, PANEL_W - 150, 17, F.body, P.text, 2);
+  text(ctx, state.mission.name.toUpperCase(), x + 14, 126, F.smallBold, P.goldBright);
+  wrapText(ctx, `Objective: ${state.mission.objectiveText}`, x + 14, 146, PANEL_W - 150, 16, F.body, P.text, 2);
+  // progress: foe pips felled vs standing, weather, par clock
+  const foesAlive = state.units.filter((u) => u.alive && u.side === 'enemy').length;
+  const foesTotal = foesAlive + state.kills;
+  const pipGap = foesTotal > 8 ? 14.5 : 17;
+  for (let i = 0; i < foesTotal; i++) {
+    ctx.beginPath();
+    ctx.arc(x + 20 + i * pipGap, 160, 5.6, 0, Math.PI * 2);
+    ctx.fillStyle = i < state.kills ? '#5ee6a0' : '#ff5a3a';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(6,18,26,0.7)';
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+    if (i < state.kills) text(ctx, '✓', x + 20 + i * pipGap, 163.5, '700 9px "Segoe UI", sans-serif', '#0b2a1a', 'center');
+  }
+  text(ctx, `${state.kills}/${foesTotal} felled · ${state.mission.weather} · R${state.round}/par ${state.mission.par}`,
+    x + 28 + foesTotal * pipGap, 164, F.tinyBold, P.textDim);
   // minimap: terrain dots + unit dots
   const mx = x + PANEL_W - 112;
   const my = 112;
@@ -1082,7 +1358,9 @@ function drawBattle(state, ctx) {
   if (state.bell) {
     for (const k of state.bell.tiles) {
       const [x, y] = k.split(',').map(Number);
-      tileOverlay(ctx, x, y, 'rgba(255,110,40,0.34)', '#ffb84d', 3);
+      tileOverlay(ctx, x, y, 'rgba(255,110,40,0.42)', '#ffb84d', 3);
+      text(ctx, '🔔', BOARD_X + x * TILE + TILE / 2, BOARD_Y + y * TILE + 24,
+        '17px "Segoe UI", sans-serif', '#ffe9c8', 'center');
       ctx.strokeStyle = 'rgba(255,220,170,0.85)';
       ctx.lineWidth = 2.4;
       ctx.beginPath();
@@ -1101,59 +1379,96 @@ function drawBattle(state, ctx) {
     const { x, y } = foe.intent;
     const px = BOARD_X + x * TILE;
     const py = BOARD_Y + y * TILE;
-    ctx.strokeStyle = foe.intent.kills ? '#ff3a2a' : 'rgba(255,90,60,0.85)';
-    ctx.lineWidth = 2.6;
-    ctx.setLineDash([7, 5]);
+    ctx.fillStyle = foe.intent.kills ? 'rgba(255,40,30,0.30)' : 'rgba(255,70,50,0.20)';
+    roundRect(ctx, px + 3, py + 3, TILE - 6, TILE - 6, 8);
+    ctx.fill();
+    ctx.strokeStyle = foe.intent.kills ? '#ff3a2a' : 'rgba(255,110,80,0.95)';
+    ctx.lineWidth = 3.2;
+    ctx.setLineDash([8, 5]);
     roundRect(ctx, px + 4, py + 4, TILE - 8, TILE - 8, 8);
     ctx.stroke();
     ctx.setLineDash([]);
-    // dashed intent arrow
+    // dashed intent arrow with a head, foe -> victim
     const fx = BOARD_X + foe.x * TILE + TILE / 2;
     const fy = BOARD_Y + foe.y * TILE + TILE / 2;
-    ctx.strokeStyle = 'rgba(255,110,80,0.45)';
-    ctx.lineWidth = 2;
-    ctx.setLineDash([4, 6]);
+    const tx2 = px + TILE / 2;
+    const ty2 = py + TILE / 2;
+    const ang = Math.atan2(ty2 - fy, tx2 - fx);
+    const hx = tx2 - Math.cos(ang) * 26;
+    const hy = ty2 - Math.sin(ang) * 26;
+    ctx.strokeStyle = 'rgba(255,120,85,0.8)';
+    ctx.lineWidth = 2.8;
+    ctx.setLineDash([5, 6]);
     ctx.beginPath();
     ctx.moveTo(fx, fy);
-    ctx.lineTo(px + TILE / 2, py + TILE / 2);
+    ctx.lineTo(hx, hy);
     ctx.stroke();
     ctx.setLineDash([]);
+    ctx.beginPath();
+    ctx.moveTo(tx2 - Math.cos(ang) * 14, ty2 - Math.sin(ang) * 14);
+    ctx.lineTo(hx - Math.cos(ang - 0.45) * 13, hy - Math.sin(ang - 0.45) * 13);
+    ctx.lineTo(hx - Math.cos(ang + 0.45) * 13, hy - Math.sin(ang + 0.45) * 13);
+    ctx.closePath();
+    ctx.fillStyle = 'rgba(255,90,60,0.95)';
+    ctx.fill();
   }
   // action overlays
   if (state.mode === 'move' && state.moveTiles) {
     for (const node of state.moveTiles.values()) {
       if (node.cost === 0) continue;
-      tileOverlay(ctx, node.x, node.y, P.moveBlue, P.moveEdge, 3);
-      text(ctx, String(node.cost), BOARD_X + node.x * TILE + TILE - 9,
-        BOARD_Y + node.y * TILE + 15, F.tinyBold, '#dff1ff', 'center');
+      tileOverlay(ctx, node.x, node.y, P.moveBlue, P.moveEdge, 3, 'move');
+      // movement-cost pill, top-right of the tile
+      const pillX = BOARD_X + node.x * TILE + TILE - 13;
+      const pillY = BOARD_Y + node.y * TILE + 13;
+      ctx.beginPath();
+      ctx.arc(pillX, pillY, 9.5, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(8,40,80,0.92)';
+      ctx.fill();
+      ctx.strokeStyle = '#a8d8ff';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      text(ctx, String(node.cost), pillX, pillY + 4.2, '700 12px "Segoe UI", sans-serif', '#ffffff', 'center');
     }
   }
   if ((state.mode === 'move' || state.mode === 'attack') && state.attackTiles) {
     for (const k of state.attackTiles) {
       const [x, y] = k.split(',').map(Number);
       const occupied = state.units.some((u) => u.alive && u.side === 'enemy' && u.x === x && u.y === y);
-      tileOverlay(ctx, x, y, occupied ? 'rgba(255,60,50,0.5)' : P.attackRed, P.attackEdge, occupied ? 2 : 5);
+      tileOverlay(ctx, x, y, occupied ? 'rgba(255,45,35,0.62)' : P.attackRed, P.attackEdge,
+        occupied ? 2 : 5, 'attack');
     }
   }
   if (state.mode === 'ability' && state.abilityTiles) {
     const heal = state.abilityKind === 'heal';
     for (const k of state.abilityTiles) {
       const [x, y] = k.split(',').map(Number);
-      tileOverlay(ctx, x, y, heal ? P.healGreen : P.abilityViolet, heal ? '#5ee6a0' : P.abilityEdge, 3);
+      tileOverlay(ctx, x, y, heal ? P.healGreen : P.abilityViolet, heal ? '#5ee6a0' : P.abilityEdge, 3, 'ability');
     }
     if (state.abilityPreview) {
       for (const k of state.abilityPreview) {
         const [x, y] = k.split(',').map(Number);
-        tileOverlay(ctx, x, y, 'rgba(255,217,122,0.5)', P.goldBright, 1);
+        tileOverlay(ctx, x, y, 'rgba(255,217,122,0.55)', P.goldBright, 1);
+        text(ctx, '⚡', BOARD_X + x * TILE + TILE / 2, BOARD_Y + y * TILE + 26,
+          '20px "Segoe UI", sans-serif', '#fff3c8', 'center');
       }
     }
   }
-  // path preview to hovered move tile
+  // path preview to hovered move tile: fat dotted route + destination ring
   if (state.mode === 'move' && state.hoverPath && state.hoverPath.length > 1) {
-    ctx.strokeStyle = 'rgba(255,255,255,0.9)';
-    ctx.lineWidth = 3.4;
+    ctx.strokeStyle = 'rgba(10,40,70,0.65)';
+    ctx.lineWidth = 8;
     ctx.lineCap = 'round';
-    ctx.setLineDash([2, 9]);
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    state.hoverPath.forEach((p, i) => {
+      const cx = BOARD_X + p.x * TILE + TILE / 2;
+      const cy = BOARD_Y + p.y * TILE + TILE / 2;
+      if (i === 0) ctx.moveTo(cx, cy); else ctx.lineTo(cx, cy);
+    });
+    ctx.stroke();
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 4.6;
+    ctx.setLineDash([0.1, 11]);
     ctx.beginPath();
     state.hoverPath.forEach((p, i) => {
       const cx = BOARD_X + p.x * TILE + TILE / 2;
@@ -1162,6 +1477,12 @@ function drawBattle(state, ctx) {
     });
     ctx.stroke();
     ctx.setLineDash([]);
+    const dest = state.hoverPath[state.hoverPath.length - 1];
+    ctx.beginPath();
+    ctx.arc(BOARD_X + dest.x * TILE + TILE / 2, BOARD_Y + dest.y * TILE + TILE / 2, 17, 0, Math.PI * 2);
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 3.4;
+    ctx.stroke();
   }
   // cursor
   {
@@ -1207,9 +1528,21 @@ function drawBattle(state, ctx) {
   drawForecast(state, ctx);
   drawLog(state, ctx);
 
-  // legend strip under the board
-  text(ctx, 'Blue = move   Red = weapon range   Violet = ability   ! = enemy intent   Dashed red = intent target',
-    BOARD_X, VIEW_H - 12, F.small, P.textDim);
+  // legend strip under the board, with colour chips
+  const legend = [['#1e82ff', 'move (cost pill)'], ['#ff372d', 'weapon range'],
+    ['#a050ff', 'ability'], ['#ff5a3a', '!-N = enemy intent'], ['#ffd97a', '★ ability ready']];
+  let legendX = BOARD_X;
+  for (const [color, label] of legend) {
+    roundRect(ctx, legendX, VIEW_H - 24, 15, 15, 4);
+    ctx.fillStyle = color;
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,0.7)';
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+    text(ctx, label, legendX + 20, VIEW_H - 12, F.smallBold, P.text);
+    ctx.font = F.smallBold;
+    legendX += 28 + ctx.measureText(label).width + 22;
+  }
 
   if (state.banner && state.banner.t > 0) drawBanner(state, ctx);
 }
@@ -1412,10 +1745,27 @@ function drawCampaignNodes(state, ctx, cx, y, clickable) {
     } else {
       text(ctx, '🔒', x, y + 8, F.body, P.textDim, 'center');
     }
+    if (current && !grade) {
+      const pulse = 0.5 + 0.5 * Math.sin(state.time * 3.4);
+      ctx.beginPath();
+      ctx.arc(x, y, 33 + pulse * 4, 0, Math.PI * 2);
+      ctx.strokeStyle = `rgba(255,217,122,${0.4 + pulse * 0.5})`;
+      ctx.lineWidth = 2.4;
+      ctx.stroke();
+      roundRect(ctx, x - 24, y - 46, 48, 16, 8);
+      ctx.fillStyle = P.gold;
+      ctx.fill();
+      text(ctx, '▶ NEXT', x, y - 34.5, F.tinyBold, '#2a1e08', 'center');
+    }
     const short = mission.name.replace(/^[IV]+\.\s*/, '');
     text(ctx, short, x, y + 44, F.smallBold, unlocked ? P.text : P.textDim, 'center');
-    text(ctx, mission.objective.toUpperCase(), x, y + 60, F.tinyBold,
+    const objIcon = { rout: '⚔ ROUT', seize: '⚑ SEIZE', defend: '⛨ DEFEND', escort: '🏮 ESCORT', boss: '🔔 BOSS' }[mission.objective];
+    text(ctx, objIcon || mission.objective.toUpperCase(), x, y + 60, F.tinyBold,
       unlocked ? P.goldBright : '#6d828c', 'center');
+    if (grade) {
+      const stars = grade === 'S' || grade === 'A' ? 3 : grade === 'B' ? 2 : 1;
+      text(ctx, '★'.repeat(stars) + '☆'.repeat(3 - stars), x, y - 36, '14px Georgia, serif', P.goldBright, 'center');
+    }
     if (clickable && unlocked) {
       state.buttons.push({ id: `mission:${i}`, x: x - 44, y: y - 34, w: 88, h: 76, enabled: true });
     }
@@ -1425,13 +1775,34 @@ function drawCampaignNodes(state, ctx, cx, y, clickable) {
 function drawMenu(state, ctx) {
   drawSeaBackdrop(state, ctx);
   drawLighthouse(state, ctx, 150, 408, 1.25);
+  // Vesskar looms on the far shore, bell in hand, under a violet aura
+  const bossUnit = { ...ASHEN.bellkeeper, side: 'enemy', face: -1, level: 1, boss: true };
+  const aura = ctx.createRadialGradient(1136, 366, 8, 1136, 366, 126);
+  aura.addColorStop(0, 'rgba(140,80,220,0.42)');
+  aura.addColorStop(1, 'rgba(140,80,220,0)');
+  ctx.fillStyle = aura;
+  ctx.beginPath(); ctx.arc(1136, 366, 126, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath();
+  ctx.ellipse(1136, 452, 82, 14, 0, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(0,0,0,0.4)';
+  ctx.fill();
+  drawFigure(ctx, bossUnit, 1136, 378, 2.4, { time: state.time });
+  text(ctx, 'VESSKAR, THE DROWNED BELL', 1136, 476, F.tinyBold, '#cf9dff', 'center');
   // wardens standing watch on the headland
   WARDENS.forEach((w, i) => {
     const unit = { ...w, side: 'player', face: 1, level: 1, boss: false };
-    drawFigure(ctx, unit, 72 + i * 50, 458 + (i % 2) * 12, 0.92, { time: state.time });
+    ctx.beginPath();
+    ctx.ellipse(66 + i * 54, 472 + (i % 2) * 10, 22, 5.5, 0, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(0,0,0,0.35)';
+    ctx.fill();
+    drawFigure(ctx, unit, 66 + i * 54, 440 + (i % 2) * 10, 1.3, { time: state.time });
   });
-  // title block
-  text(ctx, 'LUMENFALL', 640, 118, '700 84px Georgia, serif', P.parchment, 'center');
+  // title block, gilt with a soft drop shadow
+  ctx.save();
+  ctx.shadowColor = 'rgba(255,183,77,0.45)';
+  ctx.shadowBlur = 26;
+  text(ctx, 'LUMENFALL', 640, 118, '700 88px Georgia, serif', P.parchment, 'center');
+  ctx.restore();
   text(ctx, 'W A R D E N S', 640, 172, '700 44px Georgia, serif', P.goldBright, 'center');
   ctx.fillStyle = P.gold;
   ctx.fillRect(430, 190, 420, 2.4);
@@ -1442,7 +1813,7 @@ function drawMenu(state, ctx) {
   text(ctx, 'every move previewed, every counter forecast before you commit.',
     640, 266, F.body, P.text, 'center');
   // feature pills
-  const pills = ['⚔ Initiative turns', '🌲 Terrain cover', '★ 6 abilities', '🎯 Damage forecast', '🔔 Boss telegraphs'];
+  const pills = ['⚔ Initiative turns', '🌲 Terrain cover', '★ 6 abilities', '🎯 Damage forecast', '🔔 Boss telegraphs', '⇄ Flanking +2'];
   let pillX = 640 - pills.reduce((sum, p) => sum + p.length * 7.6 + 34, 0) / 2;
   for (const pill of pills) {
     const w = pill.length * 7.6 + 26;
@@ -1469,7 +1840,7 @@ function drawMenu(state, ctx) {
   }
   // campaign map
   panel(ctx, 150, 486, 980, 118, 'rgba(10,28,42,0.78)');
-  text(ctx, 'CAMPAIGN — click an unlocked beacon to sail there', 640, 514, F.tinyBold, P.goldBright, 'center');
+  text(ctx, 'CAMPAIGN — click a beacon to sail there', 168, 508, F.tinyBold, P.goldBright);
   drawCampaignNodes(state, ctx, 640, 546, true);
   // roster strip
   WARDENS.forEach((w, i) => {
@@ -1477,10 +1848,15 @@ function drawMenu(state, ctx) {
     const y = 620;
     panel(ctx, x, y, 180, 84, 'rgba(10,28,42,0.85)');
     const unit = { ...w, side: 'player', face: 1, level: 1, boss: false };
-    drawFigure(ctx, unit, x + 30, y + 48, 0.95, { time: state.time });
-    text(ctx, w.name, x + 64, y + 30, F.bodyBold, P.parchment);
-    text(ctx, w.title, x + 64, y + 49, F.small, P.textDim);
-    text(ctx, `MOV ${w.mov} · RNG ${w.rmin}–${w.rmax}`, x + 64, y + 68, F.tinyBold, P.goldBright);
+    ctx.save();
+    roundRect(ctx, x, y, 180, 84, 10);
+    ctx.clip();
+    drawFigure(ctx, unit, x + 30, y + 50, 1.15, { time: state.time });
+    ctx.restore();
+    text(ctx, w.name, x + 62, y + 24, F.bodyBold, P.parchment);
+    text(ctx, w.title, x + 62, y + 41, F.small, P.textDim);
+    text(ctx, `★ ${w.ability.name}`, x + 62, y + 58, F.tinyBold, P.goldBright);
+    text(ctx, `HP${w.hp} ATK${w.atk} MOV${w.mov} R${w.rmin}–${w.rmax}`, x + 62, y + 74, F.tinyBold, '#9fd8c9');
   });
 }
 
@@ -1490,12 +1866,47 @@ function drawResult(state, ctx) {
   const victory = state.screen === 'victory';
   const result = state.result || { grade: 'C', stars: 1, score: 0, survivors: 0, reason: '' };
   panel(ctx, 330, 84, 620, 500, 'rgba(10,28,42,0.94)');
+  if (victory) {
+    // deterministic confetti + sparkles inside the panel
+    ctx.save();
+    roundRect(ctx, 330, 84, 620, 500, 10);
+    ctx.clip();
+    const confettiColors = ['#ffd97a', '#2ec4b6', '#ff9db0', '#7cc0ff', '#cf9dff'];
+    const frac = (n) => n - Math.floor(n);
+    for (let i = 0; i < 90; i++) {
+      const cx2 = 345 + frac(Math.sin(i * 127.1 + 311.7) * 43758.5453) * 590;
+      const cy2 = 95 + frac(Math.sin(i * 269.5 + 183.3) * 28001.8384) * 470;
+      ctx.save();
+      ctx.translate(cx2, cy2);
+      ctx.rotate(tileHash(i, 41) * Math.PI);
+      ctx.globalAlpha = 0.35 + tileHash(i, 43) * 0.55;
+      ctx.fillStyle = confettiColors[i % confettiColors.length];
+      if (i % 3 === 0) { ctx.beginPath(); ctx.arc(0, 0, 2.6, 0, Math.PI * 2); ctx.fill(); }
+      else ctx.fillRect(-4, -1.8, 8, 3.6);
+      ctx.restore();
+    }
+    ctx.globalAlpha = 1;
+    ctx.restore();
+  }
   text(ctx, victory ? '✦ VICTORY ✦' : 'THE LIGHT FALLS', 640, 152,
     '700 48px Georgia, serif', victory ? P.goldBright : '#ff8a7a', 'center');
   text(ctx, state.mission.name, 640, 184, F.bodyBold, P.text, 'center');
   wrapText(ctx, result.reason || '', 640 - 250, 212, 500, 20, F.body, P.textDim, 2);
   if (victory) {
-    // grade medallion + stars
+    // grade medallion on a sunburst, + stars
+    ctx.save();
+    ctx.translate(640, 292);
+    for (let i = 0; i < 16; i++) {
+      ctx.rotate(Math.PI / 8);
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(96, -11);
+      ctx.lineTo(96, 11);
+      ctx.closePath();
+      ctx.fillStyle = i % 2 ? 'rgba(255,217,122,0.10)' : 'rgba(255,217,122,0.05)';
+      ctx.fill();
+    }
+    ctx.restore();
     ctx.beginPath(); ctx.arc(640, 292, 46, 0, Math.PI * 2);
     ctx.fillStyle = '#5a4218'; ctx.fill();
     ctx.strokeStyle = P.goldBright; ctx.lineWidth = 3.4; ctx.stroke();
@@ -1505,15 +1916,23 @@ function drawResult(state, ctx) {
         i < result.stars ? P.goldBright : '#5a6b76', 'center');
     }
     const rows = [
-      ['Score', String(result.score)],
-      ['Rounds (par ' + state.mission.par + ')', String(state.round)],
-      ['Foes felled', String(state.kills)],
-      ['Damage dealt', String(state.damageDealt)],
-      ['Wardens standing', `${result.survivors} / 6`],
+      ['Score', String(result.score), clamp(result.score / 3200, 0, 1)],
+      ['Rounds (par ' + state.mission.par + ')', String(state.round), clamp(state.mission.par / Math.max(1, state.round), 0, 1)],
+      ['Foes felled', String(state.kills), clamp(state.kills / 8, 0, 1)],
+      ['Damage dealt', String(state.damageDealt), clamp(state.damageDealt / 180, 0, 1)],
+      ['Wardens standing', `${result.survivors} / 6`, result.survivors / 6],
     ];
-    rows.forEach(([label, value], i) => {
+    rows.forEach(([label, value, frac], i) => {
       const y = 408 + i * 26;
       text(ctx, label, 460, y, F.body, P.textDim);
+      roundRect(ctx, 612, y - 11, 128, 9, 4);
+      ctx.fillStyle = 'rgba(6,18,26,0.85)';
+      ctx.fill();
+      if (frac > 0) {
+        roundRect(ctx, 613, y - 10, Math.max(4, 126 * frac), 7, 3);
+        ctx.fillStyle = i === 0 ? P.goldBright : '#2ec4b6';
+        ctx.fill();
+      }
       text(ctx, value, 820, y, F.bodyBold, P.text, 'right');
     });
   } else {
@@ -1534,8 +1953,10 @@ function drawResult(state, ctx) {
   const wardens = state.units.filter((u) => u.side === 'player');
   wardens.forEach((u, i) => {
     const x = 440 + i * 80;
-    drawFigure(ctx, u, x, 540, 0.8, { grey: !u.alive, time: state.time });
-    text(ctx, u.name, x, 574, F.tinyBold, u.alive ? P.text : '#ff8a7a', 'center');
+    drawFigure(ctx, u, x, 538, 0.95, { grey: !u.alive, time: state.time });
+    text(ctx, u.alive ? `${u.name}${u.level > 1 ? ` Lv${u.level}` : ''}` : `${u.name} ✝`,
+      x, 568, F.tinyBold, u.alive ? P.text : '#ff8a7a', 'center');
+    hpBar(ctx, x - 26, 572, 52, u, 5.5);
   });
   const isLast = state.missionIndex >= MISSIONS.length - 1;
   if (victory && !isLast) {
@@ -1561,7 +1982,8 @@ function drawHelp(state, ctx) {
     ['The turn order', 'Units act one at a time, fastest first — the bar at the top is the queue. Gold ring = acting now.'],
     ['Move, then act', 'Blue tiles are reachable moves (number = terrain cost). Then strike a foe in red range, use the ★ ability, or end the turn. Undo (U) takes a move back.'],
     ['Forecast first', 'Hover any foe in range: damage, hit %, crit and the counterattack are shown before you commit. Kills are marked.'],
-    ['Enemy intent', 'A red ! and dashed tile show who each foe plans to hit next. Move the target, block the path, or kill the foe first.'],
+    ['Enemy intent', 'A red !-N pill and dashed arrow show who each foe plans to hit next, and for how much. Move the target, block the path, or kill the foe first.'],
+    ['Flanking', 'Pin a foe with a friendly unit beside it and your strike gains +2 damage and +15% hit — the forecast bubble calls it out. The Ashen flank you back.'],
     ['The bell', 'Vesskar marks an orange cross every third round. Anyone still inside when he acts takes 12 damage.'],
   ];
   const right = [

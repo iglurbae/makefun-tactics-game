@@ -36,13 +36,19 @@ each tile), then strike a foe inside the red weapon band, fire the signature
 ability, or end the turn. Moves can be undone before acting.
 
 - **Damage forecast** — hover any foe in range to see damage, hit %, crit and
-  the counterattack before committing; killing blows are marked.
-- **Enemy intent** — a red `!` and a dashed tile show exactly who each foe
-  plans to hit on its next activation, computed with the same planner the AI
-  uses. Threat overlay (T) shades every tile any foe could strike.
+  the counterattack before committing; killing blows are marked, and the
+  target's HP bar shows the chunk the strike would take.
+- **Flanking** — pin a foe with a friendly unit beside it and your strike
+  gains +2 damage and +15% hit, called out in the forecast bubble. The Ashen
+  flank you back, and their planner knows it.
+- **Enemy intent** — a red `!-N` pill, a dashed arrow and a dashed tile show
+  exactly who each foe plans to hit on its next activation and for how much,
+  computed with the same planner the AI uses. Threat overlay (T) shades every
+  tile any foe could strike.
 - **Terrain is rules, not wallpaper** — pinewood gives +2 DEF and cover
   (−20% enemy hit), high ground +2 ATK, ruins +2 DEF, reef shallows are slow,
-  water and basalt block, bridges and roads are fast lanes.
+  water and basalt block, bridges and roads are fast lanes. The bonus is
+  printed on the tile itself, and the unit card names the ground underfoot.
 - **Six classes, six abilities** — Kael the Tideblade (Riptide Slash + shove),
   Sera the Gullshot (Piercing Volley, range 2–3 bow), Bram the Bulwark (Aegis
   Wall shields), Iona the Stormcaller (Tempest Bloom cross AoE), Pell the
